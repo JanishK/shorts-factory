@@ -3,10 +3,11 @@
 All numbers come from the database. When there is no data (e.g. YouTube
 Analytics not connected) the response says so instead of inventing figures.
 """
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException
 from sqlalchemy import func, select
 
-from app.api.deps import DB
+from app import learning, settings_service
+from app.api.deps import ACTOR, DB
 from app.api.serializers import row
 from app.config import get_settings
 from app.integrations import INTEGRATIONS, status as integ_status
@@ -23,18 +24,22 @@ def _integration_ready(key: str) -> bool:
     return integ_status(i, get_settings())["status"] == "ready"
 
 
-def _latest_snapshots():
-    """Most recent analytics row per video."""
-    sub = (select(VideoAnalytics.video_id, func.max(VideoAnalytics.captured_at).label("m"))
-           .group_by(VideoAnalytics.video_id).subquery())
-    return (select(VideoAnalytics)
-            .join(sub, (VideoAnalytics.video_id == sub.c.video_id) & (VideoAnalytics.captured_at == sub.c.m)))
+RANK = {"24h": 1, "48h": 2, "7d": 3}
+
+
+def _latest(db) -> list[VideoAnalytics]:
+    """The most complete milestone (7d > 48h > 24h) per video. Daily rows cover one day each, so they are not totals."""
+    best: dict[int, VideoAnalytics] = {}
+    for a in db.scalars(select(VideoAnalytics).where(VideoAnalytics.snapshot.in_(tuple(RANK)))):
+        if a.video_id not in best or RANK[a.snapshot] > RANK[best[a.video_id].snapshot]:
+            best[a.video_id] = a
+    return list(best.values())
 
 
 @router.get("/dashboard")
 def dashboard(db: DB):
     count = lambda q: db.scalar(q) or 0  # noqa: E731
-    latest = db.scalars(_latest_snapshots()).all()
+    latest = _latest(db)
     has_analytics = bool(latest)
     active_runs = db.scalars(select(PipelineRun).where(PipelineRun.status.in_(
         ("queued", "running", "blocked", "awaiting_approval"))).order_by(PipelineRun.id.desc()).limit(10)).all()
@@ -64,14 +69,14 @@ def analytics(db: DB):
     connected = _integration_ready("youtube_analytics")
     if not rows:
         return {"connected": connected, "has_data": False, "timeseries": [], "top_videos": [],
-                "by_topic": [], "by_style": []}
+                "by_topic": [], "by_style": [], "by_voice": []}
 
     # 24h/48h/7d snapshots are cumulative per video, so they cannot be summed
     # into a time series. Charts over time use per-day rows (snapshot="daily"),
     # which the Analytics agent stores from the API's `day` dimension.
     by_day: dict[str, dict] = {}
     for a in (r for r in rows if r.snapshot == "daily"):
-        d = a.captured_at.date().isoformat()
+        d = (a.day or a.captured_at.date()).isoformat()
         b = by_day.setdefault(d, {"date": d, "views": 0, "subscribers": 0, "likes": 0, "comments": 0, "shares": 0})
         b["views"] += a.views
         b["subscribers"] += a.subscribers_gained
@@ -79,7 +84,7 @@ def analytics(db: DB):
         b["comments"] += a.comments
         b["shares"] += a.shares
 
-    latest = db.scalars(_latest_snapshots()).all()
+    latest = _latest(db)
     videos = {v.id: v for v in db.scalars(select(Video).where(Video.id.in_([a.video_id for a in latest])))}
 
     def group(keyfn):
@@ -93,11 +98,14 @@ def analytics(db: DB):
     top = sorted(latest, key=lambda a: a.views, reverse=True)[:10]
     return {
         "connected": connected, "has_data": True,
-        "timeseries": list(by_day.values()),
+        "timeseries": sorted(by_day.values(), key=lambda b: b["date"]),
         "top_videos": [{"video_id": a.video_id, "title": videos[a.video_id].chosen_title or videos[a.video_id].idea.title,
-                        "views": a.views, "avg_pct_viewed": a.avg_pct_viewed, "snapshot": a.snapshot} for a in top],
+                        "views": a.views, "avg_pct_viewed": a.avg_pct_viewed, "snapshot": a.snapshot,
+                        "retention_curve": a.retention_curve or [], "traffic_sources": a.traffic_sources or {}}
+                       for a in top],
         "by_topic": group(lambda v: v.idea.topic.category),
         "by_style": group(lambda v: v.animation_style),
+        "by_voice": group(lambda v: v.voice_personality),
     }
 
 
@@ -115,4 +123,24 @@ def marketing(db: DB):
 
 @router.get("/experiments")
 def experiments(db: DB):
-    return [row(e) for e in db.scalars(select(Experiment).order_by(Experiment.id.desc()))]
+    s = settings_service.get_all(db)
+    return {
+        "experiments": [{**row(e), "assignable": e.variable in learning.ASSIGNABLE}
+                        for e in db.scalars(select(Experiment).order_by(Experiment.id.desc()))],
+        "min_samples": s["experiment_min_samples"],
+        "auto_apply": s["auto_apply_learnings"],
+        "category_bonus": (s.get("learned_preferences") or {}).get("category_bonus") or {},
+    }
+
+
+@router.post("/experiments/{exp_id}/apply")
+def apply_experiment(exp_id: int, db: DB):
+    exp = db.get(Experiment, exp_id)
+    if exp is None:
+        raise HTTPException(404, "Experiment not found")
+    try:
+        change = learning.apply_winner(db, exp, ACTOR)
+    except ValueError as e:
+        raise HTTPException(409, str(e)) from e
+    db.commit()
+    return {"applied": change}

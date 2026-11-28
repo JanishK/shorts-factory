@@ -27,7 +27,8 @@
 ## Technical (current build)
 
 - The login is a single shared password (`DASHBOARD_PASSWORD`), off until you set it. Ports are bound to localhost; put HTTPS in front before exposing it anywhere.
-- Agents 1-10 and the publisher work. Analytics and Continuous Improvement report `not_implemented` until Phase 6.
+- All 12 agents and the publisher work. Analytics was tested against a mock of the YouTube Analytics API's documented report format; real numbers start about 3 days after your first upload.
+- Experiments compare averages of % viewed between variants. Videos also differ in topic and timing, so a conclusion needs several videos per variant and can stay open for weeks when the variants perform alike. Only style and voice can be applied as defaults; hook length is a finding for you to use when editing scripts.
 - Marketing drafts are posted by you. Reddit rules are read only when Reddit API keys are set; otherwise each draft says the rules were not checked. Referral clicks are not collected automatically: YouTube Analytics reports outside traffic by site, not by UTM tag.
 - The YouTube connection and uploads were tested against a mock of Google's documented API; the first real connect and upload happen on your machine. Custom thumbnails are not uploaded: YouTube picks the Shorts frame.
 - Docker images were not built in the development sandbox (its network blocks Docker Hub and Debian mirrors); the compose file is validated and the same services were run and tested directly. First `docker compose up --build` on your machine is the remaining check.

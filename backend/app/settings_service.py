@@ -22,13 +22,13 @@ class SettingSpec:
 
 
 ANIMATION_STYLES = ("auto", "motion_graphics_2d", "educational_3d", "cinematic")
-VOICE_PERSONALITIES = ("calm_narrator", "energetic_host", "curious_explainer", "documentary")
+VOICE_PERSONALITIES = ("auto", "calm_narrator", "energetic_host", "curious_explainer", "documentary")
 
 SPECS: dict[str, SettingSpec] = {
     "daily_video_target": SettingSpec(3, int, "Shorts to produce per day", min=0, max=20),
     "video_duration_seconds": SettingSpec(8, int, "Target video length in seconds", min=5, max=60),
-    "animation_style": SettingSpec("auto", str, "Default animation style", choices=ANIMATION_STYLES),
-    "voice_personality": SettingSpec("curious_explainer", str, "Default narrator voice", choices=VOICE_PERSONALITIES),
+    "animation_style": SettingSpec("auto", str, "Animation style (auto = chosen per video, or rotated during a style experiment)", choices=ANIMATION_STYLES),
+    "voice_personality": SettingSpec("curious_explainer", str, "Narrator voice (auto = rotate during a voice experiment)", choices=VOICE_PERSONALITIES),
     "voice_speed": SettingSpec(1.0, float, "Narration speed multiplier", min=0.7, max=1.4),
     "music_source": SettingSpec("generated", str, "Background music: generated (original, free), your licensed library, or none",
                                 choices=("generated", "library", "none")),
@@ -41,6 +41,9 @@ SPECS: dict[str, SettingSpec] = {
     "marketing_platforms": SettingSpec(["tiktok", "instagram", "x", "reddit"], list,
                                        "Platforms to draft promotion posts for (you post them yourself)"),
     "marketing_square_cut": SettingSpec(False, bool, "Also export a square 1080x1080 version for feeds (a few seconds of extra encoding)"),
+    "experiment_min_samples": SettingSpec(6, int, "Videos needed per variant before an experiment can conclude", min=3, max=50),
+    "auto_apply_learnings": SettingSpec(False, bool, "Apply a concluded experiment's winner to the defaults automatically"),
+    "learned_preferences": SettingSpec({}, dict, "Written by the Continuous Improvement agent"),
     "auto_publish": SettingSpec(False, bool, "Publish without human approval (keep off until quality is proven)"),
     "autopilot_enabled": SettingSpec(False, bool, "Let the scheduler start pipelines automatically"),
     "trend_discovery_interval_hours": SettingSpec(6, int, "Hours between automatic trend scans", min=4, max=24),

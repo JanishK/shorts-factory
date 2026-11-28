@@ -201,3 +201,18 @@ def upload(db: Session, path: str, *, title: str, description: str, tags: list[s
 def _next_byte(r: httpx.Response, default: int) -> int:
     rng = r.headers.get("Range")  # e.g. "bytes=0-8388607"
     return int(rng.rsplit("-", 1)[1]) + 1 if rng else default
+
+
+# ------------------------------ analytics ---------------------------------- #
+ANALYTICS_URL = "https://youtubeanalytics.googleapis.com/v2/reports"
+
+
+def analytics_report(db: Session, **params) -> list[dict]:
+    """One YouTube Analytics API query for the connected channel; rows as dicts."""
+    _, token = access_token(db)
+    with _client() as c:
+        r = c.get(ANALYTICS_URL, params={"ids": "channel==MINE", **params}, headers={"Authorization": f"Bearer {token}"})
+    _raise_for(r, "analytics")
+    data = r.json()
+    names = [h["name"] for h in data.get("columnHeaders", [])]
+    return [dict(zip(names, row)) for row in data.get("rows", []) or []]

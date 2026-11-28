@@ -77,6 +77,7 @@ class StrategistAgent(BaseAgent):
         past = list(ctx.db.scalars(select(VideoIdea.title).where(VideoIdea.created_at >= since,
                                                                  VideoIdea.status.in_(("approved", "in_production", "produced")))))
         proposed, archived, skipped, cost = [], [], [], 0
+        learned = (ctx.settings.get("learned_preferences") or {}).get("category_bonus") or {}
         for rid in ids:
             rec = ctx.db.get(ResearchRecord, rid)
             if rec is None:
@@ -96,7 +97,11 @@ class StrategistAgent(BaseAgent):
             breakdown["trend_momentum"] = momentum(topic.trend_score, topic.growth_rate, len(topic.platforms_seen or [1]))
             comp, saturated = competition(d["title"], past)
             breakdown["competition"] = comp
-            total = sum(breakdown.values())
+            # Learned from real retention by the Continuous Improvement agent (empty until there is data).
+            bonus = int(learned.get(topic.category or "general", 0))
+            if bonus:
+                breakdown["past_performance"] = max(-5, min(5, bonus))
+            total = max(0, min(100, sum(breakdown.values())))
             status = "proposed" if total >= ctx.settings["min_idea_score"] and not saturated else "archived"
             idea = VideoIdea(topic_id=topic.id, research_record_id=rec.id, title=d["title"][:300], angle=d["angle"],
                              score_total=total, score_breakdown=breakdown, rationale=d["rationale"],

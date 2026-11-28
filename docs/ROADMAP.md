@@ -66,8 +66,13 @@ Everything in Phase 2 runs at $0 with a local model served by Ollama.
 
 **Remaining from Phase 5**: nothing is posted for you, by design. Referral clicks are not collected automatically.
 
-## Phase 6 — Intelligence
-- Analytics agent: 24 h / 48 h / 7 d snapshots + daily rows, retention curves, traffic sources.
-- Improvement agent: experiment design, minimum samples, promotion of winning variants into strategist/script weights.
-- Autopilot tuning: production target adapts to quality and quota.
-- **Exit**: dashboard shows what works and the experiment history behind each strategy change.
+## Phase 6 — Intelligence ✅
+
+- **Analytics agent**: reads your channel's private YouTube Analytics once a day. YouTube's numbers settle 2-3 days late, so each milestone is captured only once its days are final: 24 h (from day 3), 48 h (from day 4) and 7 days with the retention curve and traffic sources (from day 9), plus one row per day for the first 28 days. One to four small API calls per video; nothing is estimated or filled in from public counts.
+- **Continuous Improvement agent**: no model calls, just statistics. It runs three experiments: animation style and narrator voice (assigned to videos in balanced rotation when those settings are *auto*) and hook length (observed from scripts). A variant wins only when every variant has the minimum number of videos (6 by default) and its lead in average % viewed is more than twice the standard error. Results are written to the experiment's history with a plain-language conclusion.
+- **Feeding back**: winners become the default when you press *Make … the default* on the Analytics page, or automatically if you turn on *auto-apply* in Settings › Learning. Topic categories that hold viewers better or worse than your average get −5 to +5 points in the Strategist's idea score, once a category has enough videos.
+- **Autopilot tuning**: the production target never rises above your setting. It is halved when more than half of the last two days' production runs failed, and production pauses while twice the daily target is waiting for your review (no point rendering videos that can't be approved or uploaded yet). Analytics runs daily once something is uploaded.
+- **Analytics page**: views, subscribers and engagement by day, best videos, performance by topic, style and voice, the 7-day retention curve with traffic sources, and every experiment with its per-variant numbers.
+- 96 automated tests (10 new), with YouTube Analytics replaced by a mock of its documented report format.
+
+**Remaining from Phase 6**: real analytics start about 3 days after your first upload. With 3 Shorts a day, the style and voice experiments need roughly 1-2 weeks of uploads (6 per variant) before they can conclude, and they may stay open if the variants perform alike.

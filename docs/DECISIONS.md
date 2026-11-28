@@ -42,5 +42,11 @@ The Animation Director has a rule-based plan (icon from keywords, counting numbe
 ## D14. One shared password, signed cookies, no user accounts
 The system has one operator. A password in `.env` plus an HMAC-signed session cookie protects every route without a user table, password resets or a session store. It stays off until set so a fresh install works immediately; Settings warns while it is off. Multi-user accounts can replace it later behind the same `require_user` dependency.
 
+## D16. Experiments use plain statistics, not a model
+The Continuous Improvement agent compares variant averages with a two-standard-error rule instead of asking a language model what worked. It costs no model calls, gives the same answer every time, and can say "not enough evidence yet". Winners change defaults only when you apply them, unless you turn on auto-apply.
+
+## D17. Production slows down instead of piling up
+The scheduler halves the day's production when most recent runs failed and pauses while twice the daily target is waiting for review. Rendering videos that cannot be reviewed or uploaded yet only uses your computer's time, and YouTube's upload quota (about 6 uploads a day) is enforced at upload time anyway.
+
 ## D15. Upload privately with a publish time
 YouTube's own scheduler (`status.publishAt` on a private upload) publishes at the slot, so nothing on your machine has to be running at that moment and a failed upload is noticed hours before the slot rather than at it.

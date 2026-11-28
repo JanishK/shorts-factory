@@ -56,8 +56,9 @@ INTEGRATIONS: tuple[Integration, ...] = (
                 implemented=True,
                 notes="Uploads from an unaudited Google Cloud project are locked to private until the project passes YouTube's API audit.",
                 docs_url="https://developers.google.com/youtube/v3/guides/authentication"),
-    Integration("youtube_analytics", "YouTube Analytics API", "Retention, engaged views, subscribers, traffic sources", "free_tier", 6,
-                env_vars=("GOOGLE_OAUTH_CLIENT_ID", "GOOGLE_OAUTH_CLIENT_SECRET"), used_by=("analytics",),
+    Integration("youtube_analytics", "YouTube Analytics API", "Retention, views, subscribers, traffic sources", "free_tier", 6,
+                env_vars=("GOOGLE_OAUTH_CLIENT_ID", "GOOGLE_OAUTH_CLIENT_SECRET", "SECRET_KEY"), used_by=("analytics",),
+                implemented=True, notes="Uses the same YouTube connection. Separate quota from the Data API; data lags 2-3 days.",
                 docs_url="https://developers.google.com/youtube/analytics"),
     Integration("reddit", "Reddit API", "Trending discussions and community discovery", "free_tier", 2,
                 env_vars=("REDDIT_CLIENT_ID", "REDDIT_CLIENT_SECRET", "REDDIT_USER_AGENT"), used_by=("trend_discovery", "marketing"),
@@ -115,7 +116,7 @@ def status(integ: Integration, settings: Settings) -> dict:
             missing_dep = "missing_binary"
         elif missing_voices(settings.piper_voices_dir):
             missing_dep = "model_missing"
-    elif integ.key == "youtube_oauth" and integ.implemented and not missing_env:
+    elif integ.key in ("youtube_oauth", "youtube_analytics") and integ.implemented and not missing_env:
         from app.db import SessionLocal
         from app.youtube import connected_channel
         with SessionLocal() as db:

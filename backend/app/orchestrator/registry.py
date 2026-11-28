@@ -8,7 +8,9 @@ which the engine records as `not_implemented` and shows in the dashboard.
 Each later phase replaces a class body with real logic and sets
 `implemented = True`.
 """
+from app.agents.analytics import AnalyticsAgent
 from app.agents.animation_director import AnimationDirectorAgent
+from app.agents.improvement import ImprovementAgent
 from app.agents.marketing import MarketingAgent
 from app.agents.publisher import Publisher
 from app.agents.quality_control import QualityControlAgent
@@ -21,20 +23,7 @@ from app.agents.video_production import VideoProductionAgent
 from app.agents.voiceover import VoiceoverAgent
 from app.orchestrator.base import BaseAgent
 
-
-class AnalyticsAgent(BaseAgent):
-    key, name, phase = "analytics", "Analytics", 6
-    description = "Pulls private YouTube Analytics at 24h, 48h and 7d and identifies what holds or loses viewers."
-    requires = ("youtube_analytics",)
-
-
-class ImprovementAgent(BaseAgent):
-    key, name, phase = "improvement", "Continuous Improvement", 6
-    description = "Runs controlled experiments on topics, hooks, styles and voices and updates recommendations only on sufficient evidence."
-    requires, uses_llm = ("llm",), True
-
-
-_ALL: tuple[type[BaseAgent], ...] = (
+_ALL: tuple[type, ...] = (
     TrendDiscoveryAgent, ResearchAgent, StrategistAgent, ScriptwriterAgent, AnimationDirectorAgent,
     VoiceoverAgent, VideoProductionAgent, QualityControlAgent, SeoAgent, MarketingAgent,
     Publisher, AnalyticsAgent, ImprovementAgent,

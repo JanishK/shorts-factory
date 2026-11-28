@@ -77,9 +77,14 @@ A blocked preflight does not consume an attempt.
 | 9 | SEO & Metadata | 4 | LLM (rule-based fallback at the usage cap) | yes | video + script → 3 checked titles (no clickbait, shouting or unsaid numbers), description with sources, credits and a computer-generated narration note, hashtags, keywords |
 | 10 | Organic Marketing | 5 | LLM (rule-based fallback at the usage cap) | yes | video → `social_promotions` drafts for TikTok, Instagram Reels, X and Reddit communities, with each community's self-promotion rules, suggested times and UTM links; optional square cut. Never posts |
 | — | YouTube Publisher (not an agent) | 4 | YouTube OAuth | no | approved video → resumable upload at the next free slot → `publishing_records`; quota tracked in `api_usage`; never uploads twice |
-| 11 | Analytics | 6 | YouTube Analytics | no | uploads → `video_analytics` at 24 h / 48 h / 7 d + daily rows |
-| 12 | Continuous Improvement | 6 | LLM | yes | analytics + `experiments` → updated strategy weights, new experiments |
+| 11 | Analytics | 6 | YouTube Analytics | no | uploads → `video_analytics` at 24 h / 48 h / 7 d (once final, after YouTube's 2-3 day lag) + daily rows for 28 days; retention curve and traffic sources at 7 d |
+| 12 | Continuous Improvement | 6 | none (statistics only) | no | analytics + `experiments` → concluded experiments, `learned_preferences` (topic category bonus), optional new defaults |
 
-## Learning loop (Phase 6 design)
+## Learning loop
 
-The Improvement agent never changes strategy because of one video. It runs explicit experiments (`experiments` table: hypothesis, variable, variants, minimum sample size). A variant is only promoted when it has at least the minimum sample on each side and the retention difference is larger than the noise between comparable videos. Promoted findings become weights the Strategist and Scriptwriter read on their next run.
+The Improvement agent never changes strategy because of one video. It runs explicit experiments (`experiments` table: hypothesis, variable, variants, minimum sample size) on average % viewed:
+
+- **Animation style** and **narrator voice**: when the setting is *auto*, the Animation Director and Voiceover agents ask `learning.assign()` for the variant with the fewest videos so far, so variants stay balanced. A rework keeps the video's variant.
+- **Hook length**: observed from each script (≤6 words vs 7-12), not assigned.
+
+A variant wins only when every variant has the minimum sample (`experiment_min_samples`, default 6) and the leader's gap over the runner-up is more than twice its standard error. The winner becomes the default when you apply it (or automatically with `auto_apply_learnings`). Topic categories get −5..+5 points in the Strategist's score (`past_performance` in the breakdown) from how their retention compares to the channel average.

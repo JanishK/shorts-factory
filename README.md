@@ -4,7 +4,7 @@ An autonomous, multi-agent production system for original animated YouTube Short
 
 **Cost setup: Tier 1, completely free/local** (Ollama, Piper, FFmpeg and a built-in renderer on your machine; paid APIs off, budget caps $0). Upgrade later is configuration only; see [docs/COSTS.md](docs/COSTS.md).
 
-**Status: Phase 5 (marketing) complete.** From trend to your channel: discovery, research, scoring, script, storyboard, voice, render, quality control, SEO metadata, promotion drafts for you to post, and approval-gated YouTube upload at your publish slots, all free on your machine. Analytics and continuous improvement arrive in Phase 6; until then each one reports *not built yet* rather than pretending to work. See [docs/ROADMAP.md](docs/ROADMAP.md).
+**Status: all 6 phases complete.** From trend to your channel and back: discovery, research, scoring, script, storyboard, voice, render, quality control, SEO metadata, promotion drafts for you to post, approval-gated YouTube upload at your publish slots, private analytics, and experiments that learn which styles, voices and topics hold viewers, all free on your machine. See [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Documentation
 
