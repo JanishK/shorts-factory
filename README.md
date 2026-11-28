@@ -4,7 +4,7 @@ An autonomous, multi-agent production system for original animated YouTube Short
 
 **Cost setup: Tier 1, completely free/local** (Ollama, Piper, Remotion, FFmpeg, Whisper on your machine; paid APIs off, budget caps $0). Upgrade later is configuration only; see [docs/COSTS.md](docs/COSTS.md).
 
-**Status: Phase 1 (foundation) complete.** The dashboard, API, database, orchestration engine and configuration are working and tested. The 12 agents are registered and wired into the pipelines but their logic arrives in Phases 2-6; until then each one reports *not built yet* rather than pretending to work. See [docs/ROADMAP.md](docs/ROADMAP.md).
+**Status: Phase 2 (research) complete.** Trend Discovery, Research & Fact-Checking, the Strategist and the Scriptwriter work with free sources and a local model (Ollama). The remaining agents arrive in Phases 3-6; until then each one reports *not built yet* rather than pretending to work. See [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Documentation
 
@@ -16,12 +16,14 @@ An autonomous, multi-agent production system for original animated YouTube Short
 | [Costs](docs/COSTS.md) | Free/local, mostly-free and advanced setups with estimates |
 | [Limitations](docs/LIMITATIONS.md) | Platform, content and technical risks with mitigations |
 | [Roadmap](docs/ROADMAP.md) | Phases 1-6, what's done, what's next |
+| [Low usage](docs/LOW_USAGE.md) | How ongoing production avoids paid calls and wasted compute |
 | [Decisions](docs/DECISIONS.md) | Why things are built the way they are |
 
 ## Quick start (Docker)
 
 ```bash
-cp .env.example .env          # nothing is required for Phase 1
+cp .env.example .env          # no keys required; then pull the model:
+# docker compose exec ollama ollama pull qwen2.5:7b
 docker compose up --build
 docker compose exec ollama ollama pull qwen2.5:7b   # once, ~4.7 GB (used from Phase 2)
 ```
@@ -62,7 +64,7 @@ DATABASE_URL=postgresql+psycopg://<user>@localhost:5432/shorts_test pytest
 cd ../frontend && npm run build        # type-check + production build
 ```
 
-33 tests cover the orchestration engine (success path, approval gate, auto-publish, retries with back-off, retry exhaustion, permanent errors, unexpected exceptions, honest blocking, missing integrations, manual retry, disabled agents, QC rework limit, budget cap, cancellation, concurrent workers, stale-worker recovery, autopilot) and the API.
+57 tests cover the Phase 2 agents (source merging, fact verification outside the model, scoring, script rules, caching and usage caps) and the orchestration engine (success path, approval gate, auto-publish, retries with back-off, retry exhaustion, permanent errors, unexpected exceptions, honest blocking, missing integrations, manual retry, disabled agents, QC rework limit, budget cap, cancellation, concurrent workers, stale-worker recovery, autopilot) and the API. See [docs/LOW_USAGE.md](docs/LOW_USAGE.md) for how ongoing production keeps usage low.
 
 ## Safety rules built in
 
@@ -71,4 +73,4 @@ cd ../frontend && npm run build        # type-check + production build
 - No engagement automation: the marketing agent drafts, you post.
 - Paid API spend capped per day and per month ($0 by default: Tier 1).
 - Credentials only in environment variables; never stored in the database or shown in the UI.
-- Do not expose Phase 1 to the internet: it has no login yet (Phase 4).
+- Do not expose this to the internet: it has no login yet (Phase 4).

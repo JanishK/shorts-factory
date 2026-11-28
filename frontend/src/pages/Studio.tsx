@@ -29,8 +29,7 @@ export default function Studio() {
   return (
     <>
       <PageHeader title="Video Studio" subtitle="Scripts, storyboards, voiceovers and renders for every video, traceable back to its research." />
-      <div className="mb-6 grid gap-3 md:grid-cols-3">
-        <NotConnected what="Script generation" phase={2}>Scripts are written by the Scriptwriter agent. You can already edit any stored script; edits are saved as new versions.</NotConnected>
+      <div className="mb-6 grid gap-3 md:grid-cols-2">
         <NotConnected what="Animation & scene regeneration" phase={3}>Storyboards, scene previews and per-scene regeneration arrive with the Animation Director and renderer.</NotConnected>
         <NotConnected what="Voiceover & render previews" phase={3}>Piper narration and final MP4 previews play here once the production agents are built.</NotConnected>
       </div>

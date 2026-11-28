@@ -30,6 +30,10 @@ class PermanentError(AgentError):
     """Failure that retrying will not fix (bad input, policy violation). No retry."""
 
 
+class BudgetExceeded(AgentError):
+    """A spend or usage cap was reached. Blocks the run until a cap is raised or the day rolls over."""
+
+
 class NotImplementedYet(AgentError):
     """The agent's logic is not built in this release. Blocks the run honestly."""
 
