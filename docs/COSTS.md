@@ -1,5 +1,7 @@
 # Cost breakdown
 
+> **Chosen setup: Tier 1 (completely free/local), decided 28 Nov 2026.** This is now the default configuration: Ollama runs a local model, every paid API is off, and the budget caps default to $0 so nothing can spend money by accident. Upgrade to Tier 2 only once the channel earns money (see *When to upgrade* at the end).
+
 Estimates for **4 Shorts/day (~120/month)** with discovery every 6 hours. Hardware you already own and electricity are not counted. Every figure below is an estimate from stated assumptions; the dashboard will show actual spend per agent once Phase 2 records real token usage.
 
 ## Assumptions behind the AI numbers
@@ -30,11 +32,11 @@ Monthly: 120 videos + 120 discovery runs ≈ **6.0M input + 2.6M output tokens**
 
 Prompt caching (repeated system prompts and channel style guide) and the Batch API (50% off for non-urgent discovery work) can cut these by roughly a third to a half. Model choice is yours; it can be set per agent in Phase 2. The default budget caps in Settings ($2/day, $30/month) are a safety net and are lower than the Opus estimate, so raise them deliberately when you choose a model.
 
-## Tier 1: completely free / local — about **$0/month** cash
+## Tier 1: completely free / local — about **$0/month** cash ✅ selected
 
 | Item | Choice | Tier |
 |---|---|---|
-| Reasoning, scripts | Local open-weight model via Ollama (e.g. a 7-14B instruct model) | Free |
+| Reasoning, scripts | Local open-weight model via Ollama (default `qwen2.5:7b`; any 7-14B instruct model works) | Free |
 | Trends | RSS, Wikipedia pageviews, YouTube Data API within quota, Reddit within non-commercial terms | Free / free tier within quota |
 | Voice | Piper | Free |
 | Animation + render | Remotion (≤3 people) + FFmpeg, on your machine | Free |
@@ -67,6 +69,14 @@ This is the best quality-per-dollar setup: paid AI only where judgment matters, 
 | Trend data | Official Google Trends API access (if granted), paid social listening tool | Free tier / paid | $0-100 |
 
 Only worth it once Tier 2 videos show which formats retain viewers; spending more before then mostly buys more of what may not work.
+
+## When to upgrade
+
+Switching is configuration only (`LLM_PROVIDER=claude`, an API key, and raising the budget caps), so it can be done stage by stage:
+
+1. **First upgrade, when revenue covers ~$5-15/month:** Claude for the Scriptwriter and Research agents only (biggest quality gain per dollar), using Haiku or Sonnet. Everything else stays local.
+2. **Next, when a format is proven:** a premium voice for the best-performing series.
+3. Keep rendering, captions and analytics local regardless; they gain little from paid services.
 
 ## What does not cost money but has limits
 

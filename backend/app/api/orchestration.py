@@ -9,7 +9,7 @@ from app import audit
 from app.api.deps import ACTOR, DB
 from app.api.serializers import execution, row, run as run_json
 from app.config import get_settings
-from app.integrations import INTEGRATIONS, status as integ_status
+from app.integrations import INTEGRATIONS, resolve, status as integ_status
 from app.models import Agent, AgentExecution, PipelineRun, VideoIdea, WorkerHeartbeat
 from app.orchestrator import engine
 from app.orchestrator.pipelines import PIPELINES
@@ -44,7 +44,8 @@ def list_agents(db: DB):
                                                           AgentExecution.status == "running").limit(1))
         last_error = db.scalar(select(AgentExecution.error).where(AgentExecution.agent_id == a.id,
                                AgentExecution.error.is_not(None)).order_by(AgentExecution.id.desc()).limit(1))
-        missing = [by_key[k].name for k in handler.requires if integ_status(by_key[k], cfg)["status"] != "ready"]
+        needed = [by_key[resolve(k, cfg)] for k in handler.requires]
+        missing = [i.name for i in needed if integ_status(i, cfg)["status"] != "ready"]
         if not a.enabled:
             state, reason = "offline", "Disabled"
         elif not handler.implemented:
@@ -57,7 +58,7 @@ def list_agents(db: DB):
             state, reason = "online", "Ready"
         out.append({
             **row(a), "is_agent": handler.is_agent, "implemented": handler.implemented,
-            "requires": list(handler.requires), "uses_paid_api": handler.uses_paid_api,
+            "requires": [resolve(k, cfg) for k in handler.requires], "uses_paid_api": handler.is_paid(cfg.llm_provider),
             "state": state, "state_reason": reason,
             "current_task": f"Run #{current.pipeline_run_id}" if current else None,
             "last_execution": last.isoformat() if last else None,

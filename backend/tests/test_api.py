@@ -125,4 +125,21 @@ def test_calendar_marketing_experiments_budget(client):
     assert client.get("/api/marketing").json()["promotions"] == []
     assert client.get("/api/experiments").json() == []
     b = client.get("/api/budget").json()
-    assert b["spent_today_usd"] == 0 and b["daily_cap_usd"] == 2.0
+    assert b["spent_today_usd"] == 0 and b["daily_cap_usd"] == 0.0
+    assert b["llm_provider"] == "ollama"
+
+
+def test_tier1_default_uses_free_local_llm(client):
+    agents = {a["key"]: a for a in client.get("/api/agents").json()}
+    assert agents["scriptwriter"]["requires"] == ["ollama"]
+    assert not any(a["uses_paid_api"] for a in agents.values())
+    items = {i["key"]: i for i in client.get("/api/integrations").json()}
+    assert items["ollama"]["cost_tier"] == "free" and items["ollama"]["active_llm_provider"] is True
+    assert items["claude"]["active_llm_provider"] is False and items["claude"]["optional"] is True
+
+
+def test_claude_provider_is_paid(client, monkeypatch):
+    from app.config import get_settings
+    monkeypatch.setattr(get_settings(), "llm_provider", "claude")
+    agents = {a["key"]: a for a in client.get("/api/agents").json()}
+    assert agents["scriptwriter"]["requires"] == ["claude"] and agents["scriptwriter"]["uses_paid_api"]

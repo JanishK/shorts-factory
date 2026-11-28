@@ -19,8 +19,8 @@ class MyAgent(BaseAgent):
     name = "Scriptwriter"
     phase = 2
     implemented = True
-    requires = ("claude",)       # integration keys that must be "ready"
-    uses_paid_api = True         # subject to the budget cap
+    requires = ("llm",)          # integration keys that must be "ready"; "llm" = configured provider
+    uses_llm = True              # paid (and budget-capped) only when LLM_PROVIDER=claude
 
     def run(self, ctx: StageContext) -> StageResult:
         idea = ctx.db.get(VideoIdea, ctx.run.video_idea_id)
@@ -58,27 +58,27 @@ A blocked preflight does not consume an attempt.
 
 - **Approval gate.** Before `publishing`, a production run moves to `awaiting_approval` unless *auto-publish* is on. Approving the video (Video Studio) or the run (run inspector) releases it.
 - **QC rework loop.** Quality Control can return `StageResult(rework_stage="video_production", rework_reason=...)`. The engine re-queues that stage and every stage after it, up to 2 correction loops; a third rejection fails the run with the reasons attached.
-- **Budget cap.** Agents marked `uses_paid_api` are blocked when today's or this month's recorded spend reaches the cap in Settings.
+- **Budget cap.** Stages that would spend money (any paid API, or the LLM when `LLM_PROVIDER=claude`) are blocked when today's or this month's recorded spend reaches the cap. Caps default to $0 (Tier 1).
 - **Agent switch.** Any agent can be disabled from Agent Monitoring; runs that reach it block with `disabled`.
 - **Autopilot** (`scheduler.py`, off by default) starts a discovery run every *N* hours if none is active, and production runs for the best-scored approved ideas until the daily target is met.
 
 ## The 12 agents
 
-| # | Agent | Phase | Needs | Paid API | Reads → writes |
+| # | Agent | Phase | Needs (LLM = Ollama by default) | Paid API (only if Claude chosen) | Reads → writes |
 |---|---|---|---|---|---|
 | 1 | Trend Discovery | 2 | RSS/Wikipedia (free); YouTube, Reddit when configured | no | sources → `trending_topics` (de-duplicated by `dedupe_key`, `times_seen` incremented) |
-| 2 | Research & Fact-Checking | 2 | Claude | yes | topic → `research_records`, `research_sources` (verified vs speculative, flags) |
-| 3 | Viral Content Strategist | 2 | Claude | yes | researched topics + past performance → `video_ideas` with 0-100 score breakdown and rationale |
-| 4 | Scriptwriter | 2 | Claude | yes | idea + research → `scripts` (hook, alt hook, body, payoff, voiceover text, scenes, duration; flags `needs_longer_format`) |
-| 5 | Animation Director | 3 | Claude | yes | script → `storyboards`, `animation_scenes` (timing, visuals, camera, transitions, palette) |
+| 2 | Research & Fact-Checking | 2 | LLM | yes | topic → `research_records`, `research_sources` (verified vs speculative, flags) |
+| 3 | Viral Content Strategist | 2 | LLM | yes | researched topics + past performance → `video_ideas` with 0-100 score breakdown and rationale |
+| 4 | Scriptwriter | 2 | LLM | yes | idea + research → `scripts` (hook, alt hook, body, payoff, voiceover text, scenes, duration; flags `needs_longer_format`) |
+| 5 | Animation Director | 3 | LLM | yes | script → `storyboards`, `animation_scenes` (timing, visuals, camera, transitions, palette) |
 | 6 | Voiceover | 3 | Piper | no | script → `voiceovers` (WAV, duration, word timings) |
 | 7 | Video Production | 3 | Remotion, FFmpeg | no | scenes + voiceover → rendered scenes, captions, music/SFX → `videos.file_path` |
 | 8 | Quality Control | 3 | FFmpeg (+ Whisper) | text checks via Claude optional | video → `qc_score`, `qc_report`; rework if below threshold |
-| 9 | SEO & Metadata | 4 | Claude | yes | video + script → 3 titles, description, hashtags, keywords, cover |
-| 10 | Organic Marketing | 5 | Claude | yes | video → `social_promotions` drafts (never posts) |
+| 9 | SEO & Metadata | 4 | LLM | yes | video + script → 3 titles, description, hashtags, keywords, cover |
+| 10 | Organic Marketing | 5 | LLM | yes | video → `social_promotions` drafts (never posts) |
 | — | YouTube Publisher (not an agent) | 4 | YouTube OAuth | no | approved video → `publishing_records` |
 | 11 | Analytics | 6 | YouTube Analytics | no | uploads → `video_analytics` at 24 h / 48 h / 7 d + daily rows |
-| 12 | Continuous Improvement | 6 | Claude | yes | analytics + `experiments` → updated strategy weights, new experiments |
+| 12 | Continuous Improvement | 6 | LLM | yes | analytics + `experiments` → updated strategy weights, new experiments |
 
 ## Learning loop (Phase 6 design)
 

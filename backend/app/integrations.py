@@ -33,12 +33,19 @@ class Integration:
     used_by: tuple[str, ...] = field(default_factory=tuple)
 
 
+LLM_USERS = ("research", "strategist", "scriptwriter", "animation_director", "seo", "marketing", "improvement")
+LLM_PROVIDERS = ("ollama", "claude")
+
 INTEGRATIONS: tuple[Integration, ...] = (
     Integration("postgres", "PostgreSQL", "Primary database and job queue", "free", 1,
                 env_vars=("DATABASE_URL",), implemented=True),
-    Integration("claude", "Claude API (Anthropic)", "Research synthesis, scoring, scripts, metadata", "paid", 2,
-                env_vars=("ANTHROPIC_API_KEY",), used_by=("research", "strategist", "scriptwriter", "animation_director", "seo", "marketing", "quality_control", "improvement"),
-                notes="Billed per token from the first call. Budget caps in Settings are enforced before each call.",
+    Integration("ollama", "Ollama (local LLM)", "Research synthesis, scoring, scripts, metadata - default, runs on your machine", "free", 2,
+                env_vars=("OLLAMA_BASE_URL", "OLLAMA_MODEL"), used_by=LLM_USERS,
+                notes="Default AI provider (Tier 1). No per-use cost; needs ~8 GB free RAM for a 7B model. Weaker than Claude at writing and fact-checking.",
+                docs_url="https://ollama.com"),
+    Integration("claude", "Claude API (Anthropic)", "Higher-quality research, scoring and scripts - optional upgrade", "paid", 2,
+                env_vars=("ANTHROPIC_API_KEY",), used_by=LLM_USERS, optional=True,
+                notes="Optional upgrade (Tier 2). Billed per token from the first call. Used only when LLM_PROVIDER=claude; budget caps are enforced before each call.",
                 docs_url="https://docs.claude.com/en/api/overview"),
     Integration("youtube_data", "YouTube Data API v3", "Trending/search data, uploads, metadata", "free_tier", 2,
                 env_vars=("YOUTUBE_API_KEY",), used_by=("trend_discovery", "publishing"),
@@ -79,6 +86,13 @@ INTEGRATIONS: tuple[Integration, ...] = (
 )
 
 
+def resolve(key: str, settings: Settings) -> str:
+    """Map the virtual "llm" requirement to the configured provider."""
+    if key == "llm":
+        return settings.llm_provider if settings.llm_provider in LLM_PROVIDERS else "ollama"
+    return key
+
+
 def status(integ: Integration, settings: Settings) -> dict:
     missing_env = [v for v in integ.env_vars if not getattr(settings, v.lower(), "")]
     binary_found = None
@@ -110,6 +124,7 @@ def status(integ: Integration, settings: Settings) -> dict:
         "notes": integ.notes,
         "docs_url": integ.docs_url,
         "used_by": list(integ.used_by),
+        "active_llm_provider": (integ.key == resolve("llm", settings)) if integ.key in LLM_PROVIDERS else None,
     }
 
 

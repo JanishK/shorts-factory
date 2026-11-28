@@ -229,7 +229,7 @@ def test_qc_rework_loop_then_limit(db):
 
 
 def test_budget_cap_blocks_paid_agents(db):
-    settings_service.update(db, {"max_daily_budget_usd": 1.0}, "test")
+    settings_service.update(db, {"max_daily_budget_usd": 1.0, "max_monthly_budget_usd": 50.0}, "test")
     db.commit()
     run = engine.create_run(db, "discovery")
     db.commit()
@@ -295,3 +295,11 @@ def test_scheduler_respects_autopilot_and_target(db):
 def test_pipeline_definitions_cover_all_agents():
     stages = {s for v in PIPELINES.values() for s in v}
     assert stages == set(REGISTRY)
+
+
+def test_zero_budget_blocks_any_paid_call(db):
+    run = engine.create_run(db, "discovery")
+    db.commit()
+    drain(db, fake_registry(trend_discovery=Paid("trend_discovery")))
+    db.refresh(run)
+    assert run.executions[0].status == "budget_exceeded"

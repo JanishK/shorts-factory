@@ -30,7 +30,7 @@ from sqlalchemy.orm import Session
 
 from app import audit, settings_service
 from app.config import get_settings
-from app.integrations import INTEGRATIONS, status as integration_status
+from app.integrations import INTEGRATIONS, resolve, status as integration_status
 from app.models import Agent, AgentExecution, ExecutionLog, PipelineRun
 from app.orchestrator.base import (
     BaseAgent,
@@ -184,10 +184,11 @@ def _preflight(db: Session, ex: AgentExecution, handler: BaseAgent, settings: di
         return "not_implemented", f"{handler.name} is planned for Phase {handler.phase} and is not built yet."
     cfg = get_settings()
     by_key = {i.key: i for i in INTEGRATIONS}
-    not_ready = [by_key[k].name for k in handler.requires if integration_status(by_key[k], cfg)["status"] != "ready"]
+    needed = [by_key[resolve(k, cfg)] for k in handler.requires]
+    not_ready = [i.name for i in needed if integration_status(i, cfg)["status"] != "ready"]
     if not_ready:
         return "not_connected", "Required integration not ready: " + ", ".join(not_ready)
-    if handler.uses_paid_api:
+    if handler.is_paid(cfg.llm_provider):
         if spend_today(db) >= Decimal(str(settings["max_daily_budget_usd"])):
             return "budget_exceeded", "Daily API budget reached."
         if spend_this_month(db) >= Decimal(str(settings["max_monthly_budget_usd"])):

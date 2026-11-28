@@ -37,8 +37,9 @@ SPECS: dict[str, SettingSpec] = {
     "trend_discovery_interval_hours": SettingSpec(6, int, "Hours between automatic trend scans", min=4, max=24),
     "min_quality_score": SettingSpec(85, int, "QC score below which videos go back for correction", min=50, max=100),
     "max_stage_attempts": SettingSpec(3, int, "Retries per pipeline stage before failing", min=1, max=10),
-    "max_daily_budget_usd": SettingSpec(2.0, float, "Hard cap on paid API spend per day", min=0, max=1000),
-    "max_monthly_budget_usd": SettingSpec(30.0, float, "Hard cap on paid API spend per month", min=0, max=10000),
+    # Tier 1 (free/local) default: $0, so no paid call can happen until you raise it.
+    "max_daily_budget_usd": SettingSpec(0.0, float, "Hard cap on paid API spend per day ($0 = paid APIs blocked)", min=0, max=1000),
+    "max_monthly_budget_usd": SettingSpec(0.0, float, "Hard cap on paid API spend per month ($0 = paid APIs blocked)", min=0, max=10000),
 }
 
 

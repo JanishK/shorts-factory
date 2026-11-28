@@ -73,7 +73,7 @@ export default function Settings() {
                 {integrations.data.map((i) => (
                   <tr key={i.key} className="align-top">
                     <td className="td">
-                      <div className="flex items-center gap-1 font-medium text-zinc-100">{i.name}{i.docs_url && <a href={i.docs_url} target="_blank" rel="noreferrer" className="text-zinc-500 hover:text-zinc-300"><ExternalLink className="h-3.5 w-3.5" /></a>}{i.optional && <span className="text-xs font-normal text-zinc-500">(optional)</span>}</div>
+                      <div className="flex items-center gap-1 font-medium text-zinc-100">{i.name}{i.docs_url && <a href={i.docs_url} target="_blank" rel="noreferrer" className="text-zinc-500 hover:text-zinc-300"><ExternalLink className="h-3.5 w-3.5" /></a>}{i.optional && <span className="text-xs font-normal text-zinc-500">(optional)</span>}{i.active_llm_provider && <Badge tone="violet">active AI provider</Badge>}</div>
                       <div className="text-xs text-zinc-500">{i.purpose}</div>
                       {i.notes && <div className="mt-1 max-w-md text-xs text-zinc-400">{i.notes}</div>}
                     </td>

@@ -65,7 +65,12 @@ class BaseAgent:
     is_agent: bool = True          # False for non-agent stages such as the publisher
     implemented: bool = False      # flip to True when the real logic lands
     requires: tuple[str, ...] = () # integration keys that must be "ready"
-    uses_paid_api: bool = False    # subject to the budget cap
+    uses_llm: bool = False         # calls the configured language model
+    uses_paid_api: bool = False    # always calls a paid API (subject to the budget cap)
+
+    def is_paid(self, llm_provider: str) -> bool:
+        """True when this stage spends money with the current configuration."""
+        return self.uses_paid_api or (self.uses_llm and llm_provider == "claude")
 
     def run(self, ctx: StageContext) -> StageResult:
         raise NotImplementedYet(f"{self.name} is planned for Phase {self.phase} and is not built yet.")

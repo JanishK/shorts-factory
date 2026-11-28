@@ -24,8 +24,8 @@ Agents, integrations and charts show *not built*, *not configured*, *no data yet
 ## D8. Status columns are strings
 Avoids enum migrations each phase. Valid values are documented in models and enforced in code.
 
-## D9. Default Claude model is `claude-opus-5-5`, with spend caps
-Highest-quality current model for research and scripts. Per-agent model selection arrives in Phase 2 so cheaper models can be used for simpler tasks once quality is measured. Budget caps are enforced by the engine before any paid call.
+## D9. Tier 1 (free/local) is the default; Claude is an opt-in upgrade
+Chosen by Janish on 28 Nov 2026: run completely free until the channel earns money. Agents declare a virtual `llm` requirement that resolves to the configured provider (`LLM_PROVIDER=ollama` by default, `claude` optional). Budget caps default to $0, so a paid call is impossible until the caps are raised deliberately. Because a local 7B model is weaker, Phase 2 leans on data-driven scoring, multiple candidates with rule checks, source cross-checking outside the model, and human approval (see ROADMAP Phase 2).
 
 ## D10. Short default duration (8 s) with a longer-format escape hatch
 Matches the spec's 5-10 s start, but the Scriptwriter flags topics that cannot be told honestly in that time rather than compressing them.

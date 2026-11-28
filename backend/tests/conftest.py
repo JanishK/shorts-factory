@@ -3,8 +3,9 @@ import os
 os.environ.setdefault("DATABASE_URL", "postgresql+psycopg://postgres@127.0.0.1:5432/shorts_test")
 # Tests must not depend on credentials present on the host.
 for var in ("ANTHROPIC_API_KEY", "YOUTUBE_API_KEY", "GOOGLE_OAUTH_CLIENT_ID", "GOOGLE_OAUTH_CLIENT_SECRET",
-            "REDDIT_CLIENT_ID", "REDDIT_CLIENT_SECRET", "NEWSAPI_KEY"):
+            "LLM_PROVIDER", "REDDIT_CLIENT_ID", "REDDIT_CLIENT_SECRET", "NEWSAPI_KEY"):
     os.environ[var] = ""
+os.environ["LLM_PROVIDER"] = "ollama"
 
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402

@@ -11,7 +11,8 @@ All credentials go in `.env` (copy `.env.example`). Restart the stack after edit
 | Service | Tier | Phase | Env vars | Used by | Key limits |
 |---|---|---|---|---|---|
 | PostgreSQL | Free | 1 | `DATABASE_URL` | everything | — |
-| Claude API | **Paid** | 2 | `ANTHROPIC_API_KEY`, `CLAUDE_MODEL` | research, strategist, script, animation, SEO, marketing, improvement | Per-token billing; rate limits by account tier |
+| Ollama (local LLM) — **default** | Free | 2 | `LLM_PROVIDER=ollama`, `OLLAMA_BASE_URL`, `OLLAMA_MODEL` | research, strategist, script, animation, SEO, marketing, improvement | Runs on your hardware; ~8 GB free RAM for a 7B model |
+| Claude API (optional upgrade) | **Paid** | 2 | `LLM_PROVIDER=claude`, `ANTHROPIC_API_KEY`, `CLAUDE_MODEL` | same as above | Per-token billing; blocked while budget caps are $0 |
 | YouTube Data API v3 | Free tier | 2, 4 | `YOUTUBE_API_KEY` | trend discovery, publishing | 10,000 units/day per Google Cloud project; `search.list` ≈ 100 units, `videos.list` ≈ 1, upload ≈ 1,600 (check the current quota table) |
 | YouTube OAuth 2.0 | Free tier | 4 | `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET`, `GOOGLE_OAUTH_REDIRECT_URI` | publishing, analytics | Uploads from unaudited projects are locked to **private** until YouTube's API compliance audit is passed |
 | YouTube Analytics API | Free tier | 6 | (same OAuth client) | analytics | Separate quota; data for your own channel only |
@@ -29,10 +30,15 @@ All credentials go in `.env` (copy `.env.example`). Restart the stack after edit
 
 ## How to connect each service
 
-### Claude API (Phase 2)
+### Ollama (Phase 2, default)
+1. With Docker: the `ollama` service starts automatically. Pull the model once: `docker compose exec ollama ollama pull qwen2.5:7b`.
+2. Without Docker: install from ollama.com, run `ollama pull qwen2.5:7b`, keep `OLLAMA_BASE_URL=http://localhost:11434`.
+3. A different model can be set with `OLLAMA_MODEL`. 16 GB RAM recommended; a GPU makes it faster but is not required.
+
+### Claude API (optional upgrade, only when the channel earns money)
 1. Create an API key at console.anthropic.com → API Keys, and add a payment method.
-2. Set `ANTHROPIC_API_KEY=...` in `.env`. `CLAUDE_MODEL` defaults to `claude-opus-5-5`; see [COSTS.md](COSTS.md) for cheaper options.
-3. Set the daily and monthly budget in Settings. The engine refuses paid calls beyond them.
+2. Set `LLM_PROVIDER=claude` and `ANTHROPIC_API_KEY=...` in `.env`. `CLAUDE_MODEL` defaults to `claude-opus-5-5`; see [COSTS.md](COSTS.md) for cheaper options.
+3. Raise the daily and monthly budget in Settings (they default to $0, which blocks every paid call).
 
 ### YouTube Data API key (Phase 2)
 1. console.cloud.google.com → create a project (e.g. "shorts-factory").

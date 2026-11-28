@@ -138,6 +138,7 @@ export interface Integration {
   notes: string;
   docs_url: string;
   used_by: string[];
+  active_llm_provider: boolean | null;
 }
 
 export interface Topic {

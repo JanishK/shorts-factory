@@ -1,5 +1,8 @@
 """The 12 agents plus the publishing stage.
 
+"llm" in `requires` means "whichever language model provider is configured"
+(LLM_PROVIDER: ollama by default = free/local, or claude = paid).
+
 In Phase 1 none of them is implemented: each one raises NotImplementedYet,
 which the engine records as `not_implemented` and shows in the dashboard.
 Each later phase replaces a class body with real logic and sets
@@ -17,25 +20,25 @@ class TrendDiscoveryAgent(BaseAgent):
 class ResearchAgent(BaseAgent):
     key, name, phase = "research", "Research & Fact-Checking", 2
     description = "Gathers multiple sources per topic, cross-checks claims, separates verified facts from speculation and flags uncertainty."
-    requires, uses_paid_api = ("claude",), True
+    requires, uses_llm = ("llm",), True
 
 
 class StrategistAgent(BaseAgent):
     key, name, phase = "strategist", "Viral Content Strategist", 2
     description = "Scores topics 0-100 (momentum, curiosity, engagement, originality, visual potential, saturation) and explains each ranking."
-    requires, uses_paid_api = ("claude",), True
+    requires, uses_llm = ("llm",), True
 
 
 class ScriptwriterAgent(BaseAgent):
     key, name, phase = "scriptwriter", "Scriptwriter", 2
     description = "Writes hook / fact / payoff scripts (10-25 words for 5-10s), an alternative hook, voiceover text and a scene breakdown."
-    requires, uses_paid_api = ("claude",), True
+    requires, uses_llm = ("llm",), True
 
 
 class AnimationDirectorAgent(BaseAgent):
     key, name, phase = "animation_director", "Animation Director", 3
     description = "Turns the script into timed scenes with visuals, motion, camera, transitions, lighting and palette in the channel's visual identity."
-    requires, uses_paid_api = ("claude",), True
+    requires, uses_llm = ("llm",), True
 
 
 class VoiceoverAgent(BaseAgent):
@@ -59,13 +62,13 @@ class QualityControlAgent(BaseAgent):
 class SeoAgent(BaseAgent):
     key, name, phase = "seo", "SEO & Metadata", 4
     description = "Writes three accurate titles, a description, hashtags, keywords and a cover frame, with no clickbait or keyword stuffing."
-    requires, uses_paid_api = ("claude",), True
+    requires, uses_llm = ("llm",), True
 
 
 class MarketingAgent(BaseAgent):
     key, name, phase = "marketing", "Organic Marketing", 5
     description = "Drafts platform-specific captions, finds relevant communities and proposes a posting schedule. Never posts or engages automatically."
-    requires, uses_paid_api = ("claude",), True
+    requires, uses_llm = ("llm",), True
 
 
 class Publisher(BaseAgent):
@@ -84,7 +87,7 @@ class AnalyticsAgent(BaseAgent):
 class ImprovementAgent(BaseAgent):
     key, name, phase = "improvement", "Continuous Improvement", 6
     description = "Runs controlled experiments on topics, hooks, styles and voices and updates recommendations only on sufficient evidence."
-    requires, uses_paid_api = ("claude",), True
+    requires, uses_llm = ("llm",), True
 
 
 _ALL: tuple[type[BaseAgent], ...] = (

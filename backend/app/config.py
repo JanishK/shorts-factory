@@ -24,7 +24,11 @@ class Settings(BaseSettings):
     worker_poll_seconds: float = 2.0
     worker_heartbeat_timeout_seconds: int = 30
 
-    # AI
+    # AI. Default is Tier 1 (free/local): a local model served by Ollama.
+    # Set LLM_PROVIDER=claude (and ANTHROPIC_API_KEY) to switch to the paid Claude API.
+    llm_provider: str = "ollama"
+    ollama_base_url: str = "http://localhost:11434"
+    ollama_model: str = "qwen2.5:7b"
     anthropic_api_key: str = ""
     claude_model: str = "claude-opus-5-5"
 

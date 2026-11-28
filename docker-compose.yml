@@ -1,6 +1,7 @@
-# Local stack: PostgreSQL + API + worker + dashboard.
+# Local stack (Tier 1, free/local): PostgreSQL + Ollama + API + worker + dashboard.
 #   cp .env.example .env   (then fill in what you have)
 #   docker compose up --build
+#   docker compose exec ollama ollama pull qwen2.5:7b   (once, ~4.7 GB)
 #   open http://localhost:8080
 services:
   db:
@@ -16,12 +17,21 @@ services:
       interval: 5s
       retries: 10
 
+  ollama:
+    # Free local language model server. Remove this service if you run Ollama natively
+    # and set OLLAMA_BASE_URL=http://host.docker.internal:11434 instead.
+    image: ollama/ollama:0.5.7
+    volumes: [ollama:/root/.ollama]
+    ports: ["127.0.0.1:11434:11434"]
+    restart: unless-stopped
+
   api:
     build: ./backend
     env_file: [{ path: .env, required: false }]
     environment:
       DATABASE_URL: postgresql+psycopg://shorts:${POSTGRES_PASSWORD:-shorts}@db:5432/shorts
       MEDIA_ROOT: /app/media
+      OLLAMA_BASE_URL: http://ollama:11434
     volumes: [media:/app/media]
     depends_on:
       db: { condition: service_healthy }
@@ -38,6 +48,7 @@ services:
     environment:
       DATABASE_URL: postgresql+psycopg://shorts:${POSTGRES_PASSWORD:-shorts}@db:5432/shorts
       MEDIA_ROOT: /app/media
+      OLLAMA_BASE_URL: http://ollama:11434
     volumes: [media:/app/media]
     depends_on:
       api: { condition: service_healthy }  # api runs the migrations first
@@ -50,4 +61,5 @@ services:
 
 volumes:
   pgdata:
+  ollama:
   media:

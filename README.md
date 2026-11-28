@@ -2,6 +2,8 @@
 
 An autonomous, multi-agent production system for original animated YouTube Shorts: it discovers trending subjects, researches and fact-checks them, writes scripts, animates, narrates, renders, quality-checks, publishes (with your approval) and learns from analytics.
 
+**Cost setup: Tier 1, completely free/local** (Ollama, Piper, Remotion, FFmpeg, Whisper on your machine; paid APIs off, budget caps $0). Upgrade later is configuration only; see [docs/COSTS.md](docs/COSTS.md).
+
 **Status: Phase 1 (foundation) complete.** The dashboard, API, database, orchestration engine and configuration are working and tested. The 12 agents are registered and wired into the pipelines but their logic arrives in Phases 2-6; until then each one reports *not built yet* rather than pretending to work. See [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Documentation
@@ -21,6 +23,7 @@ An autonomous, multi-agent production system for original animated YouTube Short
 ```bash
 cp .env.example .env          # nothing is required for Phase 1
 docker compose up --build
+docker compose exec ollama ollama pull qwen2.5:7b   # once, ~4.7 GB (used from Phase 2)
 ```
 
 Open http://localhost:8080. API docs: http://localhost:8000/docs.
@@ -59,13 +62,13 @@ DATABASE_URL=postgresql+psycopg://<user>@localhost:5432/shorts_test pytest
 cd ../frontend && npm run build        # type-check + production build
 ```
 
-30 tests cover the orchestration engine (success path, approval gate, auto-publish, retries with back-off, retry exhaustion, permanent errors, unexpected exceptions, honest blocking, missing integrations, manual retry, disabled agents, QC rework limit, budget cap, cancellation, concurrent workers, stale-worker recovery, autopilot) and the API.
+33 tests cover the orchestration engine (success path, approval gate, auto-publish, retries with back-off, retry exhaustion, permanent errors, unexpected exceptions, honest blocking, missing integrations, manual retry, disabled agents, QC rework limit, budget cap, cancellation, concurrent workers, stale-worker recovery, autopilot) and the API.
 
 ## Safety rules built in
 
 - Approval required before publishing; auto-publish is an explicit setting.
 - No fabricated metrics: analytics only from the YouTube Analytics API.
 - No engagement automation: the marketing agent drafts, you post.
-- Paid API spend capped per day and per month.
+- Paid API spend capped per day and per month ($0 by default: Tier 1).
 - Credentials only in environment variables; never stored in the database or shown in the UI.
 - Do not expose Phase 1 to the internet: it has no login yet (Phase 4).

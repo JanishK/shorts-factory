@@ -21,7 +21,8 @@
 | Copyright | Music, footage, characters | Original animation only, licensed/CC0 audio with licence stored, no third-party footage |
 | Synthetic content disclosure | YouTube requires disclosure of realistic altered/synthetic media | `videos.synthetic_disclosure` stored per video and set on upload where the API supports it; animated, clearly unrealistic content generally does not require it |
 | Trending ≠ viral | Momentum doesn't guarantee views | Strategist scores six factors and learns from real retention, not trend score alone |
-| Revenue timeline | Monetisation thresholds take months | Treat the first 3 months as a learning phase; keep costs at Tier 2 |
+| Local model quality (Tier 1) | A 7B local model writes flatter scripts and is unreliable as a fact-checker | Facts verified against sources outside the model, several script candidates with rule checks, human approval of every idea and video; upgrade the Scriptwriter first when revenue allows |
+| Revenue timeline | Monetisation thresholds take months | Treat the first 3 months as a learning phase; stay on Tier 1 until revenue covers upgrades |
 
 ## Technical (current build)
 

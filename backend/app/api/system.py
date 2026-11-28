@@ -47,7 +47,8 @@ def integrations():
 def budget(db: DB):
     s = settings_service.get_all(db)
     return {"spent_today_usd": float(spend_today(db)), "spent_month_usd": float(spend_this_month(db)),
-            "daily_cap_usd": s["max_daily_budget_usd"], "monthly_cap_usd": s["max_monthly_budget_usd"]}
+            "daily_cap_usd": s["max_daily_budget_usd"], "monthly_cap_usd": s["max_monthly_budget_usd"],
+            "llm_provider": get_settings().llm_provider}
 
 
 @router.get("/audit-logs")
