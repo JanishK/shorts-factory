@@ -27,7 +27,8 @@
 ## Technical (current build)
 
 - The login is a single shared password (`DASHBOARD_PASSWORD`), off until you set it. Ports are bound to localhost; put HTTPS in front before exposing it anywhere.
-- Agents 1-9 and the publisher work. Production runs stop honestly at Organic Marketing (`not_implemented`) until Phase 5.
+- Agents 1-10 and the publisher work. Analytics and Continuous Improvement report `not_implemented` until Phase 6.
+- Marketing drafts are posted by you. Reddit rules are read only when Reddit API keys are set; otherwise each draft says the rules were not checked. Referral clicks are not collected automatically: YouTube Analytics reports outside traffic by site, not by UTM tag.
 - The YouTube connection and uploads were tested against a mock of Google's documented API; the first real connect and upload happen on your machine. Custom thumbnails are not uploaded: YouTube picks the Shorts frame.
 - Docker images were not built in the development sandbox (its network blocks Docker Hub and Debian mirrors); the compose file is validated and the same services were run and tested directly. First `docker compose up --build` on your machine is the remaining check.
 - Rendering is about 15-25 s of CPU per 10-second video (measured in the build sandbox, 4 cores). The look is clean motion graphics (shapes, icons, a mascot, kinetic text), not illustrated or 3D-rendered animation; the "educational 3D" style is extruded 2D.

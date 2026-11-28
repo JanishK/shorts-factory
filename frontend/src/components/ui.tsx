@@ -57,7 +57,7 @@ const STATUS_TONE: Record<string, keyof typeof TONE> = {
   failed: "red", rejected: "red", qc_failed: "red", offline: "zinc", cancelled: "zinc", waiting: "zinc",
   proposed: "violet", free: "green", free_tier: "amber", paid: "red",
   unreachable: "amber", model_missing: "amber", archived: "zinc", researched: "green", in_production: "blue", produced: "green",
-  skipped: "zinc", rendered: "blue", qc_passed: "green", draft: "zinc", scheduled: "violet", "login on": "green",
+  skipped: "zinc", rendered: "blue", qc_passed: "green", draft: "zinc", scheduled: "violet", "login on": "green", posted: "green",
 };
 
 export function Badge({ children, tone }: { children: ReactNode; tone?: keyof typeof TONE }) {

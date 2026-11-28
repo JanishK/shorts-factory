@@ -12,6 +12,7 @@ import pytest
 
 from app.agents import animation_director as dir_mod
 from app.agents import quality_control as qc_mod
+from app.agents import marketing as mkt_mod
 from app.agents import seo as seo_mod
 from app.agents import voiceover as vo_mod
 from app.config import get_settings
@@ -34,6 +35,11 @@ SEO_KEYS = tuple(sorted(seo_mod.SCHEMA["properties"]))
 SEO_REPLY = {"titles": ["The tiny animal that survived open space", "SHOCKING space animal!!!", "It lasted 30 days in space"],
              "summary": "Tardigrades spent 10 days in the vacuum of space in 2007 and survived.",
              "hashtags": ["#science", "tardigrades", "#Shorts"], "keywords": ["tardigrades", "water bears", "space biology"]}
+
+
+MKT_KEYS = tuple(sorted(mkt_mod.SCHEMA["properties"]))
+MKT_REPLY = {"tiktok": "This animal survived open space for 10 days", "instagram": "Tardigrades survived 10 days in the vacuum of space.",
+             "x": "Like and subscribe! Tardigrades in space", "reddit_title": "Tardigrades survived 10 days of open space in 2007"}
 
 
 class ToneVoice:
@@ -63,15 +69,16 @@ def production_registry(monkeypatch, fake):
     use_llm(monkeypatch, fake)
     monkeypatch.setattr(dir_mod, "get_client", lambda: fake)
     monkeypatch.setattr(seo_mod, "get_client", lambda: fake)
+    monkeypatch.setattr(mkt_mod, "get_client", lambda: fake)
     monkeypatch.setattr(vo_mod, "get_backend", lambda personality, speed: ToneVoice())
     for a in registry.REGISTRY.values():
-        if a.key in ("research", "strategist", "scriptwriter", "animation_director", "voiceover", "seo"):
+        if a.key in ("research", "strategist", "scriptwriter", "animation_director", "voiceover", "seo", "marketing"):
             monkeypatch.setattr(a, "requires", ())
     return registry.REGISTRY
 
 
 def p3_llm(**over):
-    return fake_llm({DIR_KEYS: DIR_REPLY, SEO_KEYS: SEO_REPLY, **over})
+    return fake_llm({DIR_KEYS: DIR_REPLY, SEO_KEYS: SEO_REPLY, MKT_KEYS: MKT_REPLY, **over})
 
 
 # --------------------------------------------------------------------------- #
@@ -178,12 +185,12 @@ def test_full_production_renders_a_passing_video_then_reuses_scenes(db, media, m
     drain(db, reg)
     db.refresh(run)
     by = {e.stage: e for e in run.executions}
-    for stage in ("scriptwriter", "animation_director", "voiceover", "video_production", "quality_control", "seo"):
+    for stage in ("scriptwriter", "animation_director", "voiceover", "video_production", "quality_control", "seo", "marketing"):
         assert by[stage].status == "succeeded", (stage, by[stage].status, by[stage].error)
-    assert by["marketing"].status == "not_implemented" and run.status == "blocked"  # Phase 5
+    assert by["publishing"].status == "waiting" and run.status == "awaiting_approval"
 
     video = db.get(Video, run.video_id)
-    assert video.status == "qc_passed" and video.qc_score >= 85, video.qc_report
+    assert video.status == "awaiting_approval" and video.qc_score >= 85, video.qc_report
     info = probe(video.file_path)
     assert (info["width"], info["height"], info["vcodec"], info["acodec"]) == (1080, 1920, "h264", "aac")
     assert abs(info["duration"] - db.get(Voiceover, video.voiceover_id).duration_s) < 0.15

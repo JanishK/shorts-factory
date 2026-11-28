@@ -104,8 +104,10 @@ def analytics(db: DB):
 @router.get("/marketing")
 def marketing(db: DB):
     promos = db.scalars(select(SocialPromotion).order_by(SocialPromotion.id.desc()).limit(200)).all()
+    vids = {v.id: v for v in db.scalars(select(Video).where(Video.id.in_({p.video_id for p in promos})))} if promos else {}
     return {
-        "promotions": [row(p) for p in promos],
+        "promotions": [{**row(p), "video_title": (vids[p.video_id].chosen_title or vids[p.video_id].idea.title)
+                        if p.video_id in vids else None} for p in promos],
         "communities": sorted({p.community for p in promos if p.community}),
         "referrals": [{"platform": p.platform, "clicks": p.referral_clicks} for p in promos if p.referral_clicks is not None],
     }

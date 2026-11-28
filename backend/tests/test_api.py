@@ -11,7 +11,7 @@ def test_agents_report_offline_with_reason(client):
     real = [a for a in agents if a["is_agent"]]
     assert len(real) == 12
     assert all(a["state"] == "offline" for a in real)
-    later = [a for a in real if a["phase"] >= 5]
+    later = [a for a in real if a["phase"] >= 6]
     assert all("Not built yet" in a["state_reason"] for a in later)
     by_key = {a["key"]: a for a in real}
     assert by_key["trend_discovery"]["state_reason"] == "No worker running"

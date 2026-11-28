@@ -73,6 +73,8 @@ class Publisher(BaseAgent):
                                 url=url, visibility="private" if publish_at else privacy, scheduled_for=publish_at,
                                 published_at=None if publish_at else datetime.now(UTC)))
         video.scheduled_for = publish_at
+        from app.agents.marketing import schedule_promotions
+        schedule_promotions(db, video, publish_at or datetime.now(UTC), url)
         video.status = "scheduled" if publish_at else ("published" if privacy == "public" else "uploaded")
         when = f"scheduled for {publish_at:%Y-%m-%d %H:%M} UTC" if publish_at else privacy
         ctx.log("info", f"uploaded {vid} ({when}); quota used today {youtube.quota_used_today(db)}/{youtube.DAILY_QUOTA}")

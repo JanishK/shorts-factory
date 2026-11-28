@@ -245,6 +245,9 @@ def rerender_video(video_id: int, db: DB):
                                                PipelineRun.status.in_(("queued", "running"))))
     if busy:
         raise HTTPException(409, f"Run {busy.id} is already working on this video")
+    for old in db.scalars(select(PipelineRun).where(PipelineRun.video_id == v.id,
+                                                    PipelineRun.status.in_(("awaiting_approval", "blocked")))):
+        engine.cancel_run(db, old.id, ACTOR)  # the re-render replaces it
     r = engine.create_run(db, "production", "manual", v.video_idea_id, actor=ACTOR,
                           start_at="video_production", video_id=v.id)
     db.commit()
@@ -300,3 +303,30 @@ def edit_metadata(video_id: int, body: MetadataEdit, db: DB):
     audit.record(db, ACTOR, "video.metadata_edited", "video", v.id)
     db.commit()
     return row(v)
+
+
+class PromotionEdit(BaseModel):
+    caption: str | None = Field(default=None, min_length=1, max_length=2200)
+    status: str | None = Field(default=None, pattern="^(draft|approved|posted|skipped)$")
+
+
+@router.patch("/promotions/{promo_id}")
+def edit_promotion(promo_id: int, body: PromotionEdit, db: DB):
+    """You post promotions yourself; this records edits and what you posted."""
+    p = db.get(SocialPromotion, promo_id)
+    if p is None:
+        raise HTTPException(404, "Promotion not found")
+    if body.caption is not None:
+        p.caption = body.caption
+    if body.status is not None:
+        p.status = body.status
+    audit.record(db, ACTOR, "promotion.updated", "social_promotion", p.id, status=p.status)
+    db.commit()
+    return row(p)
+
+
+@router.get("/promotions/{promo_id}/asset")
+def promotion_asset(promo_id: int, db: DB):
+    p = db.get(SocialPromotion, promo_id)
+    return FileResponse(_media_file(p.asset_path if p else None), media_type="video/mp4",
+                        filename=f"promo_{promo_id}.mp4")

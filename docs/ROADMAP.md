@@ -55,9 +55,16 @@ Everything in Phase 2 runs at $0 with a local model served by Ollama.
 
 **Remaining from Phase 4**: the real Google sign-in and first upload happen on your machine (tested here against a mock of the documented API). Uploads stay private until your Google Cloud project passes YouTube's audit.
 
-## Phase 5 — Marketing
-- Platform-specific caption drafts, alternative cut-downs, community suggestions with rules summaries, posting schedule, UTM/referral links. Human posts; nothing automated.
-- **Exit**: each published video has a ready-to-post promotion pack.
+## Phase 5 — Marketing ✅
+
+- **Organic Marketing agent**: one model call drafts a TikTok caption, an Instagram Reels caption, an X post and a plain Reddit title. Drafts with clickbait, engagement bait ("like and subscribe", "tag a friend") or numbers the script doesn't say are replaced by rule-based text.
+- **Communities**: picked by subject (for example space, biology, history), plus a creator space. When Reddit keys are set, each community's posted rules are read and drafts say plainly when self-promotion is restricted ("don't post your video; join discussions instead"). Without keys, drafts say the rules were not checked.
+- **Schedule and links**: suggested times relative to the YouTube slot (X +30 min, TikTok +1 h, Instagram +2 h, Reddit next day), updated with the real slot and link (with UTM tags) once the video is uploaded.
+- **Square cut** (optional setting): a 1080×1080 version over a blurred fill, for feeds.
+- **Marketing Centre**: drafts grouped by video with copy, edit, *I posted this* and skip. Re-running the agent replaces drafts but keeps what you posted.
+- 86 automated tests (5 new).
+
+**Remaining from Phase 5**: nothing is posted for you, by design. Referral clicks are not collected automatically.
 
 ## Phase 6 — Intelligence
 - Analytics agent: 24 h / 48 h / 7 d snapshots + daily rows, retention curves, traffic sources.

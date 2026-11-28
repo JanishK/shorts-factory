@@ -359,6 +359,8 @@ class SocialPromotion(Base):
     status: Mapped[str] = mapped_column(String(20), default="draft")
     referral_url: Mapped[str | None] = mapped_column(Text)
     referral_clicks: Mapped[int | None] = mapped_column(Integer)
+    notes: Mapped[str | None] = mapped_column(Text)          # community rules summary, posting advice
+    asset_path: Mapped[str | None] = mapped_column(Text)     # cut-down file for this platform, if any
     created_at: Mapped[datetime] = _now_col()
 
 
