@@ -61,3 +61,25 @@ def top_today(subreddits: list[str], limit: int = 25) -> list[Candidate]:
                      "permalink": p.get("permalink")},
             ))
     return out
+
+
+SELF_PROMO = ("self-promo", "self promo", "self-promotion", "self promotion", "advertis", "own content", "your own",
+              "youtube", "spam", "promotional", "no promotion")
+
+
+def rules(sub: str) -> list[dict]:
+    """A community's posted rules (official API, read-only)."""
+    s = get_settings()
+    try:
+        r = httpx.get(f"https://oauth.reddit.com/r/{sub}/about/rules", headers={
+            "Authorization": f"bearer {_auth()}", "User-Agent": s.reddit_user_agent}, timeout=s.http_timeout_seconds)
+        r.raise_for_status()
+    except httpx.HTTPError as e:
+        raise TransientError(f"Reddit rules for r/{sub} failed: {e}") from e
+    return [{"name": x.get("short_name", ""), "description": (x.get("description") or "")[:300]}
+            for x in r.json().get("rules", [])]
+
+
+def promo_restricted(rule_list: list[dict]) -> list[str]:
+    """Names of rules that mention self-promotion, ads or own-content limits."""
+    return [x["name"] for x in rule_list if any(k in f"{x['name']} {x['description']}".lower() for k in SELF_PROMO)]
