@@ -370,6 +370,7 @@ class VideoAnalytics(Base):
     video_id: Mapped[int] = mapped_column(ForeignKey("videos.id", ondelete="CASCADE"), index=True)
     publishing_record_id: Mapped[int | None] = mapped_column(ForeignKey("publishing_records.id", ondelete="SET NULL"))
     snapshot: Mapped[str] = mapped_column(String(10))  # 24h | 48h | 7d | daily
+    day: Mapped[date | None] = mapped_column(Date)  # the calendar day a "daily" row covers; last day for milestones
     captured_at: Mapped[datetime] = _now_col()
     views: Mapped[int] = mapped_column(Integer, default=0)
     engaged_views: Mapped[int | None] = mapped_column(Integer)
@@ -383,7 +384,7 @@ class VideoAnalytics(Base):
     traffic_sources: Mapped[dict] = mapped_column(JSONB, default=dict)
     retention_curve: Mapped[list] = mapped_column(JSONB, default=list)
 
-    __table_args__ = (UniqueConstraint("video_id", "snapshot", name="uq_analytics_video_snapshot"),)
+    __table_args__ = (UniqueConstraint("video_id", "snapshot", "day", name="uq_analytics_video_snapshot_day"),)
 
 
 class Experiment(Base):

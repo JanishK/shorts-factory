@@ -16,6 +16,7 @@ import re
 from app.agents._common import current_video, video_script
 from app.agents.research import numbers
 from app.llm import get_client
+from app import learning
 from app.media.identity import CAMERAS, ICONS, STYLES, TEMPLATES, TRANSITIONS, identity
 from app.models import AnimationScene, Storyboard, VideoIdea
 from app.orchestrator.base import BaseAgent, BudgetExceeded, PermanentError, StageContext, StageResult
@@ -119,6 +120,11 @@ class AnimationDirectorAgent(BaseAgent):
         idea = db.get(VideoIdea, video.video_idea_id)
         fallback = heuristic_plan(scenes)
         style = ctx.settings["animation_style"]
+        if style == "auto":
+            # Keep the variant on a rework; otherwise a running style experiment picks it.
+            style = video.animation_style or learning.assign(db, "animation_style") or "auto"
+            if style != "auto":
+                ctx.log("info", f"style experiment: this video uses {style}")
         cost, source = 0, "model"
         listing = "\n".join(f"{i + 1}. narration: {s['narration']}\n   visual idea: {s.get('visual', '')}"
                             for i, s in enumerate(scenes))

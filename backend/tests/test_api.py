@@ -11,11 +11,11 @@ def test_agents_report_offline_with_reason(client):
     real = [a for a in agents if a["is_agent"]]
     assert len(real) == 12
     assert all(a["state"] == "offline" for a in real)
-    later = [a for a in real if a["phase"] >= 6]
-    assert all("Not built yet" in a["state_reason"] for a in later)
+    assert not any("Not built yet" in a["state_reason"] for a in real)  # all 12 are built by Phase 6
     by_key = {a["key"]: a for a in real}
     assert by_key["trend_discovery"]["state_reason"] == "No worker running"
     assert "Ollama" in by_key["scriptwriter"]["state_reason"]
+    assert by_key["analytics"]["state_reason"].startswith("Needs:")
     assert all(a["success_rate"] is None for a in real)  # no fake stats
 
 
@@ -131,7 +131,7 @@ def test_dashboard_and_analytics_do_not_invent_numbers(client):
 def test_calendar_marketing_experiments_budget(client):
     assert client.get("/api/calendar").json() == {"items": [], "tasks": []}
     assert client.get("/api/marketing").json()["promotions"] == []
-    assert client.get("/api/experiments").json() == []
+    assert client.get("/api/experiments").json()["experiments"] == []
     b = client.get("/api/budget").json()
     assert b["spent_today_usd"] == 0 and b["daily_cap_usd"] == 0.0
     assert b["llm_provider"] == "ollama"

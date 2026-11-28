@@ -170,15 +170,15 @@ def test_unexpected_exception_is_caught(db):
     assert run.status == "failed" and "ZeroDivisionError" in run.executions[0].error
 
 
-def test_real_registry_blocks_honestly_for_unbuilt_agents(db):
+def test_real_registry_blocks_honestly_without_analytics_access(db):
     run = engine.create_run(db, "analytics")
     db.commit()
     drain(db, REGISTRY)
     db.refresh(run)
     assert run.status == "blocked"
     first = run.executions[0]
-    assert first.status == "not_implemented"
-    assert "Phase 6" in first.error
+    assert first.status == "not_connected"
+    assert "YouTube Analytics" in first.error
     assert first.attempt == 0  # a blocked check is not counted as an attempt
 
 

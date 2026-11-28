@@ -28,6 +28,8 @@ Collecting trends costs no model calls, so discovery can run often; research and
 - Narration is cached by text, voice and speed, so re-renders never re-synthesise it.
 - Caption timings come from the synthesis, so no speech-recognition model is downloaded or run.
 - The Animation Director makes one model call per video, and switches to its rule-based plan at the daily cap instead of stopping.
+- Analytics and Continuous Improvement make no model calls: analytics is 1-4 small API requests per video once a day, and learning is plain arithmetic.
+- Autopilot produces fewer videos when most recent runs failed, and pauses production while twice the daily target is waiting for your review.
 
 ## Expected load (CPU only, 7B model)
 Roughly 4-8 model calls per Short: research and scoring for each topic (not every topic becomes a video), one or two for the script, one for the storyboard. At 5-15 tokens/s that is a few minutes of CPU per video, plus 15-25 s of rendering and a few seconds of narration.

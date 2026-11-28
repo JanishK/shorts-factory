@@ -14,6 +14,7 @@ const GROUPS: { title: string; keys: string[] }[] = [
   { title: "Production", keys: ["daily_video_target", "video_duration_seconds", "animation_style", "voice_personality", "voice_speed", "music_source", "min_quality_score"] },
   { title: "Publishing", keys: ["auto_publish", "schedule_uploads", "publishing_times", "publishing_timezone", "upload_visibility", "synthetic_disclosure"] },
   { title: "Marketing", keys: ["marketing_platforms", "marketing_square_cut"] },
+  { title: "Learning", keys: ["experiment_min_samples", "auto_apply_learnings"] },
   { title: "Automation", keys: ["autopilot_enabled", "trend_discovery_interval_hours", "max_stage_attempts"] },
   { title: "Research", keys: ["research_batch_size", "idea_backlog_size", "min_idea_score", "topic_cooldown_days", "rss_feeds", "reddit_subreddits"] },
   { title: "Budget & usage", keys: ["max_llm_calls_per_day", "max_daily_budget_usd", "max_monthly_budget_usd"] },

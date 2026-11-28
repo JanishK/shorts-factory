@@ -13,6 +13,7 @@ from pathlib import Path
 
 from app.agents._common import current_video, video_script, video_storyboard
 from app.config import get_settings
+from app import learning
 from app.media import tts
 from app.models import Voiceover
 from app.orchestrator.base import BaseAgent, PermanentError, StageContext, StageResult
@@ -47,6 +48,9 @@ class VoiceoverAgent(BaseAgent):
         script = video_script(ctx, video)
         sb = video_storyboard(ctx, video)
         personality = ctx.settings["voice_personality"]
+        if personality == "auto":
+            # Keep the variant on a rework; otherwise rotate through a running voice experiment.
+            personality = video.voice_personality or learning.assign(db, "voice_personality") or "curious_explainer"
         if personality not in tts.PERSONALITIES:
             raise PermanentError(f"Unknown voice personality {personality}")
         speed = float(ctx.settings["voice_speed"])
