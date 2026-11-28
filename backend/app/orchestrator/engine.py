@@ -63,7 +63,11 @@ class PipelineError(ValueError):
 # Creating and controlling runs
 # --------------------------------------------------------------------------- #
 def create_run(db: Session, kind: str, trigger: str = "manual", video_idea_id: int | None = None,
-               context: dict | None = None, actor: str = "system") -> PipelineRun:
+               context: dict | None = None, actor: str = "system", start_at: str | None = None,
+               video_id: int | None = None) -> PipelineRun:
+    """`start_at` skips the stages before it (e.g. re-render an existing video
+    from `video_production` after a scene edit); `video_id` attaches the run to
+    that video."""
     if kind not in PIPELINES:
         raise PipelineError(f"Unknown pipeline kind: {kind}")
     if kind == "production" and video_idea_id is None:
@@ -71,16 +75,21 @@ def create_run(db: Session, kind: str, trigger: str = "manual", video_idea_id: i
 
     max_attempts = settings_service.get(db, "max_stage_attempts")
     agent_ids = {a.key: a.id for a in db.scalars(select(Agent))}
-    run = PipelineRun(kind=kind, trigger=trigger, video_idea_id=video_idea_id, status="queued",
+    stages = PIPELINES[kind]
+    if start_at is not None and start_at not in stages:
+        raise PipelineError(f"{start_at} is not a stage of the {kind} pipeline")
+    first = stages.index(start_at) if start_at else 0
+    run = PipelineRun(kind=kind, trigger=trigger, video_idea_id=video_idea_id, video_id=video_id, status="queued",
                       context={"outputs": {}, **(context or {})})
     db.add(run)
     db.flush()
-    for i, stage in enumerate(PIPELINES[kind]):
+    for i, stage in enumerate(stages):
+        status = "skipped" if i < first else ("pending" if i == first else "waiting")
         db.add(AgentExecution(
             pipeline_run_id=run.id, stage=stage, sequence=i, agent_id=agent_ids.get(stage),
-            status="pending" if i == 0 else "waiting", max_attempts=max_attempts, input={},
+            status=status, max_attempts=max_attempts, input={},
         ))
-    run.current_stage = PIPELINES[kind][0]
+    run.current_stage = stages[first]
     audit.record(db, actor, "pipeline.created", "pipeline_run", run.id, kind=kind, trigger=trigger)
     db.flush()
     return run

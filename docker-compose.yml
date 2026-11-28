@@ -31,6 +31,7 @@ services:
     environment:
       DATABASE_URL: postgresql+psycopg://shorts:${POSTGRES_PASSWORD:-shorts}@db:5432/shorts
       MEDIA_ROOT: /app/media
+      PIPER_VOICES_DIR: /app/media/voices
       OLLAMA_BASE_URL: http://ollama:11434
     volumes: [media:/app/media]
     depends_on:
@@ -48,6 +49,7 @@ services:
     environment:
       DATABASE_URL: postgresql+psycopg://shorts:${POSTGRES_PASSWORD:-shorts}@db:5432/shorts
       MEDIA_ROOT: /app/media
+      PIPER_VOICES_DIR: /app/media/voices
       OLLAMA_BASE_URL: http://ollama:11434
     volumes: [media:/app/media]
     depends_on:

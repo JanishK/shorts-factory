@@ -1,15 +1,26 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { post, put, useApi, type Run, type Video } from "../api";
-import { Badge, Card, Empty, ErrorBox, NotConnected, PageHeader, ago } from "../components/ui";
+import { patch, post, put, useApi, type Run, type Video } from "../api";
+import { Badge, Card, Empty, ErrorBox, PageHeader, ago } from "../components/ui";
 
 interface Script {
   id: number; version: number; hook: string; alt_hook: string | null; body: string; payoff: string;
   voiceover_text: string; word_count: number; est_duration_s: number; is_current: boolean; edited_by_human: boolean;
 }
-interface Scene { id: number; order: number; start_s: number; end_s: number; narration_segment: string; visual_description: string; direction: Record<string, unknown>; render_status: string }
+interface Direction { template?: string; emphasis?: string; number?: string; icon?: string; camera?: string; transition?: string }
+interface Scene { id: number; order: number; start_s: number; end_s: number; narration_segment: string; visual_description: string; direction: Direction; render_status: string }
+interface QcCheck { key: string; label: string; weight: number; passed: boolean; detail: string }
+interface QcReport { score?: number; threshold?: number; checks?: QcCheck[]; not_checked?: string[] }
+interface Asset { kind: string; source: string; license: string; attribution?: string }
+
+const CHOICES = {
+  template: ["title", "big_number", "icon", "mascot"],
+  icon: ["planet", "star", "atom", "drop", "leaf", "bolt", "clock", "heart", "eye", "mountain", "wave", "question"],
+  camera: ["static", "zoom_in", "zoom_out", "drift_up"],
+  transition: ["cut", "fade", "slide_up", "pop"],
+} as const;
 interface Detail {
-  video: Video & { qc_report: Record<string, unknown>; titles: string[]; description: string | null; hashtags: string[] };
+  video: Video & { qc_report: QcReport; titles: string[]; description: string | null; hashtags: string[]; thumbnail_path: string | null; assets: Asset[]; voice_personality: string | null };
   topic: { title: string; source_url: string | null };
   idea: { title: string; angle: string | null };
   research: { summary: string; verified_facts: { claim: string }[]; flags: string[]; sources: { id: number; url: string; title: string | null; reliability: string }[] } | null;
@@ -29,10 +40,6 @@ export default function Studio() {
   return (
     <>
       <PageHeader title="Video Studio" subtitle="Scripts, storyboards, voiceovers and renders for every video, traceable back to its research." />
-      <div className="mb-6 grid gap-3 md:grid-cols-2">
-        <NotConnected what="Animation & scene regeneration" phase={3}>Storyboards, scene previews and per-scene regeneration arrive with the Animation Director and renderer.</NotConnected>
-        <NotConnected what="Voiceover & render previews" phase={3}>Piper narration and final MP4 previews play here once the production agents are built.</NotConnected>
-      </div>
       {videos.error && <ErrorBox error={videos.error} />}
       {videos.data && videos.data.length === 0 ? (
         <Card><Empty title="No videos produced yet">When a production run starts from an approved idea, its script, storyboard, voiceover and render show up here for review.</Empty></Card>
@@ -58,8 +65,9 @@ export default function Studio() {
 }
 
 function VideoDetail({ id, onChange }: { id: number; onChange: () => void }) {
-  const d = useApi<Detail>(`/videos/${id}`);
+  const d = useApi<Detail>(`/videos/${id}`, 10000);
   const [err, setErr] = useState<string | null>(null);
+  const [rerendering, setRerendering] = useState(false);
   if (d.error) return <ErrorBox error={d.error} />;
   if (!d.data) return null;
   const { video, research, scripts, storyboard, voiceover, runs } = d.data;
@@ -76,12 +84,27 @@ function VideoDetail({ id, onChange }: { id: number; onChange: () => void }) {
     }
   };
 
+  const busy = runs.some((r) => r.status === "queued" || r.status === "running");
+  const editedScenes = storyboard?.scenes.some((s) => s.render_status === "pending") ?? false;
+  const rerender = async () => {
+    setErr(null);
+    setRerendering(true);
+    try {
+      await post(`/videos/${id}/rerender`);
+      d.reload();
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e));
+    } finally {
+      setRerendering(false);
+    }
+  };
+
   return (
     <div className="space-y-6">
       <Card title={video.chosen_title ?? d.data.idea.title} right={<Badge>{video.status}</Badge>}>
         <div className="flex flex-wrap items-center gap-4 text-sm text-zinc-400">
           <span>QC score: <b className="text-zinc-100">{video.qc_score ?? "—"}</b></span>
-          <span>Duration: <b className="text-zinc-100">{video.duration_s ? `${video.duration_s}s` : "—"}</b></span>
+          <span>Duration: <b className="text-zinc-100">{video.duration_s ? `${video.duration_s.toFixed(1)}s` : "—"}</b></span>
           <span>Style: <b className="text-zinc-100">{video.animation_style ?? "—"}</b></span>
           {video.status === "awaiting_approval" && (
             <div className="ml-auto flex gap-2">
@@ -114,30 +137,114 @@ function VideoDetail({ id, onChange }: { id: number; onChange: () => void }) {
         </Card>
       </div>
 
+      <div className="grid gap-6 xl:grid-cols-[22rem_1fr]">
+        <Card title="Final render" right={video.file_path && !busy ? <button className="btn-ghost" disabled={rerendering} onClick={rerender}>{editedScenes ? "Re-render changed scenes" : "Re-render"}</button> : busy ? <Badge>running</Badge> : undefined}>
+          {video.file_path ? (
+            <video key={`${video.file_path}-${video.qc_score}-${runs.length}`} controls playsInline preload="metadata"
+              poster={video.thumbnail_path ? `/api/videos/${id}/cover?r=${runs.length}` : undefined}
+              src={`/api/videos/${id}/file?r=${runs.length}`} className="mx-auto aspect-[9/16] w-full max-w-[20rem] rounded-lg bg-black" />
+          ) : <Empty title="Not rendered yet">The video appears here after the Video Production stage.</Empty>}
+          {voiceover && <p className="mt-3 text-xs text-zinc-500">Voice: {voiceover.voice_personality.replace(/_/g, " ")} · {voiceover.duration_s?.toFixed(1) ?? "—"}s</p>}
+        </Card>
+        <QcCard report={video.qc_report} assets={video.assets ?? []} />
+      </div>
+
       <Card title={storyboard ? `Storyboard · ${storyboard.animation_style.replace(/_/g, " ")}` : "Storyboard"}>
         {storyboard ? (
           <ol className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-            {storyboard.scenes.map((s) => (
-              <li key={s.id} className="rounded-lg border border-ink-700 bg-ink-850 p-3 text-sm">
-                <div className="flex justify-between text-xs text-zinc-500"><span>Scene {s.order + 1}</span><span>{s.start_s}s – {s.end_s}s</span></div>
-                <p className="mt-1 text-zinc-200">“{s.narration_segment}”</p>
-                <p className="mt-1 text-zinc-400">{s.visual_description}</p>
-                <div className="mt-2"><Badge>{s.render_status}</Badge></div>
-              </li>
-            ))}
+            {storyboard.scenes.map((s) => <SceneCard key={s.id} scene={s} onSaved={d.reload} />)}
           </ol>
         ) : <Empty title="No storyboard yet" />}
+        {editedScenes && <p className="mt-3 text-xs text-amber-300">Scene changes are saved. Press “Re-render changed scenes” to apply them; unchanged scenes are reused.</p>}
       </Card>
-
-      <div className="grid gap-6 xl:grid-cols-2">
-        <Card title="Voiceover">
-          {voiceover ? <p className="text-sm text-zinc-300">{voiceover.voice_personality} · {voiceover.duration_s ?? "—"}s</p> : <Empty title="No voiceover yet" />}
-        </Card>
-        <Card title="Final render">
-          {video.file_path ? <p className="text-sm text-zinc-300">{video.file_path}</p> : <Empty title="Not rendered yet" />}
-        </Card>
-      </div>
     </div>
+  );
+}
+
+function QcCard({ report, assets }: { report: QcReport; assets: Asset[] }) {
+  if (!report.checks) return <Card title="Quality control"><Empty title="Not checked yet">Quality Control scores the render out of 100 after it is produced.</Empty></Card>;
+  return (
+    <Card title="Quality control" right={<Badge tone={(report.score ?? 0) >= (report.threshold ?? 85) ? "green" : "red"}>{`${report.score}/100`}</Badge>}>
+      <ul className="space-y-1.5 text-sm">
+        {report.checks.map((c) => (
+          <li key={c.key} className="flex gap-2">
+            <span className={c.passed ? "text-emerald-400" : "text-red-400"}>{c.passed ? "✓" : "✗"}</span>
+            <span className="flex-1"><span className="text-zinc-200">{c.label}</span> <span className="text-zinc-500">· {c.detail}</span></span>
+            <span className="text-xs text-zinc-500">{c.weight}</span>
+          </li>
+        ))}
+      </ul>
+      {report.not_checked && report.not_checked.length > 0 && (
+        <p className="mt-3 text-xs text-zinc-500">Not checked automatically: {report.not_checked.join("; ")}.</p>
+      )}
+      {assets.length > 0 && (
+        <div className="mt-4">
+          <div className="mb-1 text-xs font-medium uppercase tracking-wide text-zinc-500">Assets and licences</div>
+          <ul className="space-y-1 text-xs text-zinc-400">
+            {assets.map((a, i) => <li key={i}><b className="text-zinc-300">{a.kind}</b>: {a.license}{a.attribution ? ` (credit: ${a.attribution})` : ""}</li>)}
+          </ul>
+        </div>
+      )}
+    </Card>
+  );
+}
+
+function SceneCard({ scene, onSaved }: { scene: Scene; onSaved: () => void }) {
+  const [editing, setEditing] = useState(false);
+  const [form, setForm] = useState<Direction>(scene.direction);
+  const [err, setErr] = useState<string | null>(null);
+  useEffect(() => setForm(scene.direction), [scene]);
+  const save = async () => {
+    setErr(null);
+    try {
+      await patch(`/scenes/${scene.id}`, form);
+      setEditing(false);
+      onSaved();
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e));
+    }
+  };
+  const dir = scene.direction;
+  return (
+    <li className="rounded-lg border border-ink-700 bg-ink-850 p-3 text-sm">
+      <div className="flex justify-between text-xs text-zinc-500"><span>Scene {scene.order + 1}</span><span>{scene.start_s.toFixed(1)}s – {scene.end_s.toFixed(1)}s</span></div>
+      <p className="mt-1 text-zinc-200">“{scene.narration_segment}”</p>
+      {!editing ? (
+        <>
+          <p className="mt-2 text-zinc-400">On screen: <b className="text-zinc-200">{dir.number ? `${dir.number} · ` : ""}{dir.emphasis || "—"}</b></p>
+          <div className="mt-2 flex flex-wrap gap-1">
+            {[dir.template, dir.icon, dir.camera, dir.transition].filter(Boolean).map((x) => <Badge key={x} tone="zinc">{x!}</Badge>)}
+            <Badge>{scene.render_status}</Badge>
+          </div>
+          <button className="mt-2 text-xs text-accent-violet hover:underline" onClick={() => setEditing(true)}>Edit scene</button>
+        </>
+      ) : (
+        <div className="mt-2 space-y-2">
+          <label className="block text-xs text-zinc-500">On-screen text
+            <input className="input mt-1" maxLength={60} value={form.emphasis ?? ""} onChange={(e) => setForm({ ...form, emphasis: e.target.value })} />
+          </label>
+          {form.template === "big_number" && (
+            <label className="block text-xs text-zinc-500">Number (must be said in the narration)
+              <input className="input mt-1" maxLength={14} value={form.number ?? ""} onChange={(e) => setForm({ ...form, number: e.target.value })} />
+            </label>
+          )}
+          <div className="grid grid-cols-2 gap-2">
+            {(Object.keys(CHOICES) as (keyof typeof CHOICES)[]).map((k) => (
+              <label key={k} className="block text-xs capitalize text-zinc-500">{k}
+                <select className="input mt-1" value={form[k] ?? ""} onChange={(e) => setForm({ ...form, [k]: e.target.value })}>
+                  {CHOICES[k].map((o) => <option key={o} value={o}>{o.replace(/_/g, " ")}</option>)}
+                </select>
+              </label>
+            ))}
+          </div>
+          {err && <p className="text-xs text-red-300">{err}</p>}
+          <div className="flex gap-2">
+            <button className="btn-primary" onClick={save}>Save</button>
+            <button className="btn-ghost" onClick={() => { setEditing(false); setForm(scene.direction); }}>Cancel</button>
+          </div>
+        </div>
+      )}
+    </li>
   );
 }
 

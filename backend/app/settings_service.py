@@ -30,6 +30,8 @@ SPECS: dict[str, SettingSpec] = {
     "animation_style": SettingSpec("auto", str, "Default animation style", choices=ANIMATION_STYLES),
     "voice_personality": SettingSpec("curious_explainer", str, "Default narrator voice", choices=VOICE_PERSONALITIES),
     "voice_speed": SettingSpec(1.0, float, "Narration speed multiplier", min=0.7, max=1.4),
+    "music_source": SettingSpec("generated", str, "Background music: generated (original, free), your licensed library, or none",
+                                choices=("generated", "library", "none")),
     "publishing_times": SettingSpec(["12:00", "17:00", "20:00"], list, "Daily publish slots (24h, channel time zone)"),
     "publishing_timezone": SettingSpec("UTC", str, "Time zone for publish slots"),
     "auto_publish": SettingSpec(False, bool, "Publish without human approval (keep off until quality is proven)"),

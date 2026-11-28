@@ -53,10 +53,8 @@ class Settings(BaseSettings):
     newsapi_key: str = ""
 
     # Local tools (paths / binaries)
-    piper_binary: str = "piper"
     piper_voices_dir: str = "./voices"
     ffmpeg_binary: str = "ffmpeg"
-    whisper_model: str = "base"
 
 
 @lru_cache

@@ -8,39 +8,15 @@ which the engine records as `not_implemented` and shows in the dashboard.
 Each later phase replaces a class body with real logic and sets
 `implemented = True`.
 """
+from app.agents.animation_director import AnimationDirectorAgent
+from app.agents.quality_control import QualityControlAgent
 from app.agents.research import ResearchAgent
 from app.agents.scriptwriter import ScriptwriterAgent
 from app.agents.strategist import StrategistAgent
 from app.agents.trend_discovery import TrendDiscoveryAgent
+from app.agents.video_production import VideoProductionAgent
+from app.agents.voiceover import VoiceoverAgent
 from app.orchestrator.base import BaseAgent
-
-
-
-
-
-
-class AnimationDirectorAgent(BaseAgent):
-    key, name, phase = "animation_director", "Animation Director", 3
-    description = "Turns the script into timed scenes with visuals, motion, camera, transitions, lighting and palette in the channel's visual identity."
-    requires, uses_llm = ("llm",), True
-
-
-class VoiceoverAgent(BaseAgent):
-    key, name, phase = "voiceover", "Voiceover", 3
-    description = "Generates narration locally with Piper, with per-personality voices, speed control and word timings."
-    requires = ("piper",)
-
-
-class VideoProductionAgent(BaseAgent):
-    key, name, phase = "video_production", "Video Production", 3
-    description = "Renders scenes (Remotion/SVG/Canvas), adds animated captions, licensed music and SFX, and encodes 1080x1920 H.264 MP4."
-    requires = ("remotion", "ffmpeg")
-
-
-class QualityControlAgent(BaseAgent):
-    key, name, phase = "quality_control", "Quality Control", 3
-    description = "Checks accuracy, grammar, audio, resolution, sync, captions, duration and licensing; scores 0-100 and rejects below the threshold."
-    requires = ("ffmpeg",)
 
 
 class SeoAgent(BaseAgent):

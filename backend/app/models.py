@@ -304,7 +304,7 @@ class Video(Base):
     script_id: Mapped[int | None] = mapped_column(ForeignKey("scripts.id", ondelete="SET NULL"))
     storyboard_id: Mapped[int | None] = mapped_column(ForeignKey("storyboards.id", ondelete="SET NULL"))
     voiceover_id: Mapped[int | None] = mapped_column(ForeignKey("voiceovers.id", ondelete="SET NULL"))
-    # draft | rendering | rendered | qc_failed | awaiting_approval | approved
+    # draft | rendering | rendered | qc_passed | qc_failed | awaiting_approval | approved
     # | rejected | scheduled | published | failed
     status: Mapped[str] = mapped_column(String(30), default="draft", index=True)
     file_path: Mapped[str | None] = mapped_column(Text)
@@ -321,6 +321,7 @@ class Video(Base):
     hashtags: Mapped[list] = mapped_column(JSONB, default=list)
     keywords: Mapped[list] = mapped_column(JSONB, default=list)
     thumbnail_path: Mapped[str | None] = mapped_column(Text)
+    assets: Mapped[list] = mapped_column(JSONB, default=list)  # every asset used, with its licence record
     synthetic_disclosure: Mapped[bool] = mapped_column(Boolean, default=False)
     scheduled_for: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

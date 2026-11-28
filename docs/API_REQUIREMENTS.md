@@ -23,10 +23,10 @@ All credentials go in `.env` (copy `.env.example`). Restart the stack after edit
 | Google Trends (optional) | Free tier (limited alpha) | 2 | — | trend discovery | Official API requires applying for access; unofficial scrapers are **not** used |
 | TikTok Creative Center | — | — | — | — | No public API. Shown as unavailable; not scraped |
 | Instagram trends | — | — | — | — | Graph API has no trends endpoint. Not used |
-| Piper TTS | Free | 3 | `PIPER_BINARY`, `PIPER_VOICES_DIR` | voiceover | Runs on CPU; check each voice model's licence |
+| Piper TTS | Free | 3 | `PIPER_VOICES_DIR` | voiceover | Python package; voices downloaded once. Check each voice's training-data licence |
 | FFmpeg | Free | 3 | `FFMPEG_BINARY` | production, QC | — |
-| Remotion | Free (≤3-person company) | 3 | — | production | Companies with more than 3 people need a paid licence |
-| Whisper (local) | Free | 3 | `WHISPER_MODEL` | captions timing, QC | CPU is slow for large models; `base` is enough for 10 s clips |
+| Built-in renderer | Free | 3 | — | production | Pillow + FFmpeg; no browser, no licence terms |
+| Whisper (local) | Free | — | — | not used | Not needed: captions come from the script with timings from the synthesis (saves compute) |
 
 ## How to connect each service
 
@@ -56,5 +56,21 @@ All credentials go in `.env` (copy `.env.example`). Restart the stack after edit
 2. Copy the client ID (under the app name) and secret. Set `REDDIT_USER_AGENT` to something like `shorts-factory/0.1 by u/yourname`.
 3. If the channel becomes a commercial business, review Reddit's Data API terms for commercial use.
 
-### Piper, FFmpeg, Whisper, Remotion (Phase 3)
-The Docker image installs FFmpeg. Piper voices (`.onnx` + `.json`) are downloaded into `PIPER_VOICES_DIR`; the Phase 3 setup script will fetch a default set. Remotion runs inside the worker image with Chromium.
+### Piper voices and FFmpeg (Phase 3)
+The Docker image installs FFmpeg and the Inter font. Download the voices once (about 200 MB):
+
+```bash
+docker compose exec worker python -m app.media.download_voices   # or, without Docker: python -m app.media.download_voices
+```
+
+They go to `PIPER_VOICES_DIR` (`/app/media/voices` in Docker). The Piper integration shows *model missing* until they are there.
+
+| Personality | Voice | Training data licence |
+|---|---|---|
+| curious_explainer, calm_narrator | en_US-ljspeech-high | LJ Speech: public domain |
+| energetic_host, documentary | en_US-libritts_r-medium (speakers 20 and 90) | LibriTTS-R: CC BY 4.0, credit "LibriTTS-R" in the description |
+
+To change a voice or speaker, edit `PERSONALITIES` in `backend/app/media/tts.py`.
+
+### Your own music (optional)
+Put licensed tracks in `MEDIA_ROOT/library/music/` with a `licenses.json` next to them, e.g. `{"calm.mp3": {"license": "CC BY 4.0", "attribution": "Artist name", "source_url": "https://..."}}`, then set *Background music* to *library* in Settings. Tracks without a licence entry are never used. The default, *generated*, composes an original bed for each video.

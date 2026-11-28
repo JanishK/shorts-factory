@@ -1,6 +1,8 @@
 from datetime import datetime, timedelta
+from pathlib import Path
 
 from fastapi import APIRouter, HTTPException
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import or_, select
 
@@ -11,6 +13,9 @@ from app.models import (
     AnimationScene, PipelineRun, PublishingRecord, ResearchRecord, Script, SocialPromotion,
     Storyboard, TrendingTopic, Video, VideoAnalytics, VideoIdea, Voiceover,
 )
+from app.agents.research import numbers
+from app.config import get_settings
+from app.media.identity import CAMERAS, ICONS, TEMPLATES, TRANSITIONS
 from app.orchestrator import engine
 
 router = APIRouter(tags=["content"])
@@ -194,3 +199,73 @@ def scene(scene_id: int, db: DB):
     if s is None:
         raise HTTPException(404, "Scene not found")
     return row(s)
+
+
+class SceneEdit(BaseModel):
+    template: str | None = None
+    emphasis: str | None = Field(default=None, max_length=60)
+    number: str | None = Field(default=None, max_length=14)
+    icon: str | None = None
+    camera: str | None = None
+    transition: str | None = None
+
+
+@router.patch("/scenes/{scene_id}")
+def edit_scene(scene_id: int, body: SceneEdit, db: DB):
+    """Change a scene's direction. Re-render the video afterwards to apply it."""
+    s = db.get(AnimationScene, scene_id)
+    if s is None:
+        raise HTTPException(404, "Scene not found")
+    changes = body.model_dump(exclude_none=True)
+    for key, allowed in (("template", TEMPLATES), ("icon", ICONS), ("camera", CAMERAS), ("transition", TRANSITIONS)):
+        if key in changes and changes[key] not in allowed:
+            raise HTTPException(422, f"{key} must be one of: {', '.join(allowed)}")
+    said = numbers(s.narration_segment)
+    for key in ("emphasis", "number"):
+        if key in changes and not numbers(changes[key]) <= said:
+            raise HTTPException(422, f"On-screen {key} can only use numbers the narration says ({', '.join(sorted(said)) or 'none'})")
+    d = {**s.direction, **changes}
+    if d.get("template") == "big_number" and not numbers(d.get("number", "")):
+        raise HTTPException(422, "big_number needs a number from the narration")
+    s.direction, s.render_status = d, "pending"
+    audit.record(db, ACTOR, "scene.edited", "animation_scene", s.id, **changes)
+    db.commit()
+    return row(s)
+
+
+@router.post("/videos/{video_id}/rerender")
+def rerender_video(video_id: int, db: DB):
+    """Render again from the current storyboard; unchanged scenes come from the cache."""
+    v = db.get(Video, video_id)
+    if v is None:
+        raise HTTPException(404, "Video not found")
+    if not (v.storyboard_id and v.voiceover_id):
+        raise HTTPException(409, "This video has no storyboard and narration yet")
+    busy = db.scalar(select(PipelineRun).where(PipelineRun.video_id == v.id,
+                                               PipelineRun.status.in_(("queued", "running"))))
+    if busy:
+        raise HTTPException(409, f"Run {busy.id} is already working on this video")
+    r = engine.create_run(db, "production", "manual", v.video_idea_id, actor=ACTOR,
+                          start_at="video_production", video_id=v.id)
+    db.commit()
+    return run_json(r)
+
+
+def _media_file(path: str | None) -> Path:
+    root = Path(get_settings().media_root).resolve()
+    f = Path(path).resolve() if path else None
+    if f is None or not f.is_file() or root not in f.parents:
+        raise HTTPException(404, "File not found")
+    return f
+
+
+@router.get("/videos/{video_id}/file")
+def video_file(video_id: int, db: DB):
+    v = db.get(Video, video_id)
+    return FileResponse(_media_file(v.file_path if v else None), media_type="video/mp4")
+
+
+@router.get("/videos/{video_id}/cover")
+def video_cover(video_id: int, db: DB):
+    v = db.get(Video, video_id)
+    return FileResponse(_media_file(v.thumbnail_path if v else None), media_type="image/jpeg")

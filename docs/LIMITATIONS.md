@@ -27,7 +27,10 @@
 ## Technical (current build)
 
 - Phase 1 has **no login**. Run it only on your own machine; ports are bound to localhost.
-- None of the 12 agents is implemented yet; pipelines start, run the engine, and stop at the first agent with `not_implemented`.
+- Agents 1-8 work (discovery through Quality Control). Production runs stop honestly at SEO (`not_implemented`) until Phase 4.
 - Docker images were not built in the development sandbox (its network blocks Docker Hub and Debian mirrors); the compose file is validated and the same services were run and tested directly. First `docker compose up --build` on your machine is the remaining check.
-- Rendering 1080×1920 with Remotion on CPU takes roughly 30-90 s per 10 s clip depending on the machine; fine for 3-5 videos/day.
+- Rendering is about 15-25 s of CPU per 10-second video (measured in the build sandbox, 4 cores). The look is clean motion graphics (shapes, icons, a mascot, kinetic text), not illustrated or 3D-rendered animation; the "educational 3D" style is extruded 2D.
+- Piper voices could not be downloaded in the build sandbox, so tests use a tone-per-word stand-in. The first real narration happens on your machine; listen to each personality once.
+- Word timings are estimated from phoneme counts within each sentence. They are close enough for 2-3 word caption groups, but not frame-exact.
+- Grammar and tone are not checked automatically; you review them in Video Studio.
 - Piper voices are good but recognisably synthetic compared with premium TTS.

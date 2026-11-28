@@ -39,8 +39,8 @@ Prompt caching (repeated system prompts and channel style guide) and the Batch A
 | Reasoning, scripts | Local open-weight model via Ollama (default `qwen2.5:7b`; any 7-14B instruct model works) | Free |
 | Trends | RSS, Wikipedia pageviews, YouTube Data API within quota, Reddit within non-commercial terms | Free / free tier within quota |
 | Voice | Piper | Free |
-| Animation + render | Remotion (≤3 people) + FFmpeg, on your machine | Free |
-| Captions | Whisper local | Free |
+| Animation + render | Built-in renderer (Pillow) + FFmpeg, on your machine | Free |
+| Captions | Word timings from the voice synthesis | Free |
 | Music | Original/procedural or CC0 tracks; YouTube Audio Library | Free |
 | Hosting | Your own computer (must be on when the schedule runs) | Free |
 

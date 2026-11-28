@@ -29,3 +29,12 @@ Chosen by Janish on 28 Nov 2026: run completely free until the channel earns mon
 
 ## D10. Short default duration (8 s) with a longer-format escape hatch
 Matches the spec's 5-10 s start, but the Scriptwriter flags topics that cannot be told honestly in that time rather than compressing them.
+
+## D11. Built-in renderer instead of Remotion
+Remotion renders React in headless Chromium: good-looking, but it needs Node, a browser and a lot of CPU and RAM per frame. Janish asked for ongoing production to use as little as possible, so Phase 3 draws frames with Pillow and pipes them to FFmpeg. A 10-second Short renders in about 15-25 s of CPU, scenes are cached individually, and there is no licence question (Remotion needs a paid licence for companies over 3 people). The trade-off is a simpler motion-graphics look; Remotion could be added later as a second renderer behind the same scene format if the channel needs richer animation.
+
+## D12. No Whisper: caption timings come from the synthesis
+Captions are the script itself, and the narration is synthesised from the same text, so transcribing the audio back would only re-discover what is already known. Timings are taken sentence by sentence from Piper and split across words by phoneme count. This removes a model download and several seconds of CPU per video.
+
+## D13. Production keeps going at the daily model cap
+The Animation Director has a rule-based plan (icon from keywords, counting number when the narration has one, mascot for the payoff). When the daily model-call cap is reached it uses that plan instead of blocking, so a video already in production can finish without extra model calls.

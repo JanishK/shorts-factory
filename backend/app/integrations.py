@@ -76,15 +76,17 @@ INTEGRATIONS: tuple[Integration, ...] = (
     Integration("tiktok_creative_center", "TikTok Creative Center", "TikTok trend signals", "free", 2, optional=True,
                 used_by=("trend_discovery",),
                 notes="No public API. Shown as unavailable; the system will not scrape it."),
-    Integration("piper", "Piper TTS (local)", "Offline neural voiceovers", "free", 3, binary_setting="piper_binary",
-                used_by=("voiceover",), docs_url="https://github.com/rhasspy/piper"),
-    Integration("ffmpeg", "FFmpeg (local)", "Audio/video muxing, encoding, probing", "free", 3, binary_setting="ffmpeg_binary",
-                used_by=("video_production", "quality_control")),
-    Integration("remotion", "Remotion (local render)", "Programmatic React/SVG animation rendering", "free", 3,
-                used_by=("video_production",),
-                notes="Free for individuals and companies of up to 3 people; larger companies need a paid company licence."),
-    Integration("whisper", "Whisper (local)", "Word-level timing for subtitles and QC transcription", "free", 3,
-                used_by=("video_production", "quality_control")),
+    Integration("piper", "Piper TTS (local)", "Offline neural voiceovers", "free", 3,
+                used_by=("voiceover",), implemented=True, docs_url="https://github.com/OHF-Voice/piper1-gpl",
+                notes="Python package piper-tts plus voice files in PIPER_VOICES_DIR (run scripts/download_voices.sh once)."),
+    Integration("ffmpeg", "FFmpeg (local)", "Audio/video encoding, mixing, loudness and probing", "free", 3,
+                binary_setting="ffmpeg_binary", used_by=("video_production", "quality_control"), implemented=True),
+    Integration("renderer", "Built-in animation renderer", "Draws scenes, the mascot and captions (Pillow + FFmpeg)", "free", 3,
+                used_by=("video_production",), implemented=True,
+                notes="Replaces Remotion to keep compute low: no headless browser. Fonts: Inter (OFL) or DejaVu."),
+    Integration("whisper", "Whisper (local)", "Speech recognition for transcript checks", "free", 3, optional=True,
+                used_by=("quality_control",),
+                notes="Not needed: captions and narration both come from the script text. Left out to save compute."),
 )
 
 
@@ -105,6 +107,19 @@ def status(integ: Integration, settings: Settings) -> dict:
     if integ.key == "ollama" and integ.implemented and not missing_env:
         from app.llm import probe_ollama  # local import avoids a cycle
         probe = probe_ollama(settings)
+    missing_dep = None
+    if integ.key == "piper":
+        from app.media.tts import missing_voices, piper_installed
+        if not piper_installed():
+            missing_dep = "missing_binary"
+        elif missing_voices(settings.piper_voices_dir):
+            missing_dep = "model_missing"
+    elif integ.key == "renderer":
+        try:
+            import numpy  # noqa: F401
+            import PIL  # noqa: F401
+        except ImportError:
+            missing_dep = "missing_binary"
 
     if not integ.implemented:
         state = "not_built"
@@ -112,6 +127,8 @@ def status(integ: Integration, settings: Settings) -> dict:
         state = "not_configured"
     elif binary_found is False:
         state = "missing_binary"
+    elif missing_dep:
+        state = missing_dep
     elif probe is not None and not probe["reachable"]:
         state = "unreachable"
     elif probe is not None and not probe["model_installed"]:
