@@ -2,9 +2,9 @@
 
 An autonomous, multi-agent production system for original animated YouTube Shorts: it discovers trending subjects, researches and fact-checks them, writes scripts, animates, narrates, renders, quality-checks, publishes (with your approval) and learns from analytics.
 
-**Cost setup: Tier 1, completely free/local** (Ollama, Piper, Remotion, FFmpeg, Whisper on your machine; paid APIs off, budget caps $0). Upgrade later is configuration only; see [docs/COSTS.md](docs/COSTS.md).
+**Cost setup: Tier 1, completely free/local** (Ollama, Piper, FFmpeg and a built-in renderer on your machine; paid APIs off, budget caps $0). Upgrade later is configuration only; see [docs/COSTS.md](docs/COSTS.md).
 
-**Status: Phase 2 (research) complete.** Trend Discovery, Research & Fact-Checking, the Strategist and the Scriptwriter work with free sources and a local model (Ollama). The remaining agents arrive in Phases 3-6; until then each one reports *not built yet* rather than pretending to work. See [docs/ROADMAP.md](docs/ROADMAP.md).
+**Status: Phase 3 (production) complete.** From trend to finished video: Trend Discovery, Research & Fact-Checking, the Strategist, the Scriptwriter, the Animation Director, Voiceover, Video Production and Quality Control all run free on your machine. SEO, publishing, marketing and analytics arrive in Phases 4-6; until then each one reports *not built yet* rather than pretending to work. See [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Documentation
 
@@ -22,8 +22,10 @@ An autonomous, multi-agent production system for original animated YouTube Short
 ## Quick start (Docker)
 
 ```bash
-cp .env.example .env          # no keys required; then pull the model:
+cp .env.example .env          # no keys required
+# after `docker compose up`, once:
 # docker compose exec ollama ollama pull qwen2.5:7b
+# docker compose exec worker python -m app.media.download_voices
 docker compose up --build
 docker compose exec ollama ollama pull qwen2.5:7b   # once, ~4.7 GB (used from Phase 2)
 ```
@@ -64,7 +66,7 @@ DATABASE_URL=postgresql+psycopg://<user>@localhost:5432/shorts_test pytest
 cd ../frontend && npm run build        # type-check + production build
 ```
 
-57 tests cover the Phase 2 agents (source merging, fact verification outside the model, scoring, script rules, caching and usage caps) and the orchestration engine (success path, approval gate, auto-publish, retries with back-off, retry exhaustion, permanent errors, unexpected exceptions, honest blocking, missing integrations, manual retry, disabled agents, QC rework limit, budget cap, cancellation, concurrent workers, stale-worker recovery, autopilot) and the API. See [docs/LOW_USAGE.md](docs/LOW_USAGE.md) for how ongoing production keeps usage low.
+67 tests cover the Phase 3 production line (a full render through QC with real FFmpeg, scene caching, per-scene re-render, QC rework limits, rule-based fallback), the Phase 2 agents (source merging, fact verification outside the model, scoring, script rules, caching and usage caps) and the orchestration engine (success path, approval gate, auto-publish, retries with back-off, retry exhaustion, permanent errors, unexpected exceptions, honest blocking, missing integrations, manual retry, disabled agents, QC rework limit, budget cap, cancellation, concurrent workers, stale-worker recovery, autopilot) and the API. See [docs/LOW_USAGE.md](docs/LOW_USAGE.md) for how ongoing production keeps usage low.
 
 ## Safety rules built in
 

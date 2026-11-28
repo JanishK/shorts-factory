@@ -30,13 +30,18 @@ Everything in Phase 2 runs at $0 with a local model served by Ollama.
 
 **Remaining from Phase 2**: the live sources and Ollama could not be reached from the build sandbox, so the first discovery run on your machine is the real check of feed parsing and model output quality. Strategy weights from past performance arrive in Phase 6.
 
-## Phase 3 — Production
-- Visual identity (palette, type, reusable original characters) and Remotion templates for the three styles.
-- Animation Director scene plans; per-scene render and regeneration.
-- Piper voice personalities with speed control; word timings via Whisper.
-- Assembly: animated captions, licensed music/SFX library with licence records, 1080×1920 H.264 MP4.
-- Quality Control: resolution, duration, loudness, sync, caption accuracy (Whisper diff), script accuracy against research, licence check, 0-100 score with rework.
-- **Exit**: approved idea → reviewed MP4 with preview in Video Studio, unattended.
+## Phase 3 — Production ✅ · Tier 1 (free/local)
+
+- **Visual identity**: three styles (flat motion graphics, extruded "educational 3D", cinematic with vignette), each with its own palette; Inter font; 12 original icons and a mascot, Dot, all drawn in code.
+- **Built-in renderer** (Pillow + FFmpeg) instead of Remotion, to avoid running a headless browser: four layouts (headline, counting number, big icon, mascot with speech bubble), four camera moves, four transitions, word-by-word captions. Each scene is a cached clip, so edits re-render only what changed.
+- **Animation Director**: one model call per video picks layout, on-screen phrase, icon, camera and transition per scene. Invalid choices fall back to rules; on-screen numbers must be said in the narration. At the daily model cap it uses the rule-based plan instead of stopping.
+- **Voiceover**: Piper with four voice personalities and speed control; word timings from the synthesis (no Whisper needed); narration cached; scenes re-timed to the audio.
+- **Video Production**: original generated music bed (or your licensed library), ducked under the voice, transition sounds, two-pass loudness normalisation to -14 LUFS, 1080×1920 H.264/AAC MP4, cover frame, licence record for every asset.
+- **Quality Control**: 9 measured checks worth 100 points (format, duration, sync, loudness, dead air/black frames, captions vs script, script and on-screen accuracy vs verified facts, licences, scene coverage). Below 85 it sends the run back to the earliest stage that can fix it, at most twice.
+- **Video Studio**: video player, QC report with licences, editable scenes and a re-render button.
+- 67 automated tests (10 new), including a full render through QC with real FFmpeg.
+
+**Remaining from Phase 3**: real Piper voices could not be downloaded in the build sandbox, so narration was tested with a stand-in; the first run on your machine is the real listening test.
 
 ## Phase 4 — Publishing
 - Dashboard login; encrypted token storage.

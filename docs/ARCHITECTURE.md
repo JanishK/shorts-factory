@@ -7,7 +7,7 @@ The specification asks for a lot of moving parts. The approach that keeps it rel
 1. **One database is the source of truth.** PostgreSQL holds every topic, research file, script, scene, voiceover, video, upload, metric and agent execution. Agents never pass data to each other in memory; they read from and write to the database, so every hand-off is visible, logged and replayable.
 2. **A small, explicit orchestrator instead of a framework.** Workflows are ordered stage lists (`app/orchestrator/pipelines.py`). A worker claims one stage at a time from PostgreSQL (`FOR UPDATE SKIP LOCKED`), runs the agent, records the result and queues the next stage. Retries, back-off, approval gates, QC rework loops and budget caps are ~300 lines of plain Python that are fully unit-tested.
 3. **Agents are plain classes with one method.** `run(ctx) -> StageResult`. Inside an agent we can use whatever fits: a single LLM call (Ollama or Claude), a LangGraph sub-graph for multi-step reasoning, FFmpeg, Piper. The orchestrator does not care.
-4. **Completely free by default (Tier 1).** Language model (Ollama), voice (Piper), rendering (Remotion + FFmpeg) and transcription (Whisper) all run on your own machine. Claude can be switched on per configuration later; budget caps default to $0 so nothing paid runs by accident.
+4. **Completely free by default (Tier 1).** Language model (Ollama), voice (Piper) and rendering (a built-in Pillow + FFmpeg renderer) all run on your own machine. Claude can be switched on per configuration later; budget caps default to $0 so nothing paid runs by accident.
 5. **Human in the loop by default.** Ideas and videos need your approval; auto-publish is off until you switch it on.
 6. **Honest status everywhere.** An agent that is not built, not configured or over budget says so; the dashboard never shows invented numbers.
 
@@ -39,7 +39,7 @@ The specification asks for a lot of moving parts. The approach that keeps it rel
 │  Agents: trend · research · strategist · script · animation ·   │
 │          voiceover · production · QC · SEO · marketing ·        │
 │          publisher · analytics · improvement                    │
-│  Local tools: Piper · Remotion · FFmpeg · Whisper               │
+│  Local tools: Piper · FFmpeg · built-in renderer (Pillow)       │
 └─────────────────────────────────────────────────────────────────┘
 ```
 

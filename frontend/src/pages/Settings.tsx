@@ -9,7 +9,7 @@ interface SettingsResp { values: Record<string, Val>; schema: Spec[] }
 interface Budget { spent_today_usd: number; spent_month_usd: number; daily_cap_usd: number; monthly_cap_usd: number }
 
 const GROUPS: { title: string; keys: string[] }[] = [
-  { title: "Production", keys: ["daily_video_target", "video_duration_seconds", "animation_style", "voice_personality", "voice_speed", "min_quality_score"] },
+  { title: "Production", keys: ["daily_video_target", "video_duration_seconds", "animation_style", "voice_personality", "voice_speed", "music_source", "min_quality_score"] },
   { title: "Publishing", keys: ["auto_publish", "publishing_times", "publishing_timezone"] },
   { title: "Automation", keys: ["autopilot_enabled", "trend_discovery_interval_hours", "max_stage_attempts"] },
   { title: "Research", keys: ["research_batch_size", "idea_backlog_size", "min_idea_score", "topic_cooldown_days", "rss_feeds", "reddit_subreddits"] },

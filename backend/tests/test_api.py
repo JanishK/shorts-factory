@@ -11,7 +11,7 @@ def test_agents_report_offline_with_reason(client):
     real = [a for a in agents if a["is_agent"]]
     assert len(real) == 12
     assert all(a["state"] == "offline" for a in real)
-    later = [a for a in real if a["phase"] >= 3]
+    later = [a for a in real if a["phase"] >= 4]
     assert all("Not built yet" in a["state_reason"] for a in later)
     by_key = {a["key"]: a for a in real}
     assert by_key["trend_discovery"]["state_reason"] == "No worker running"
@@ -37,7 +37,9 @@ def test_integrations_never_claim_ready_when_unbuilt(client):
     assert items["postgres"]["status"] == "ready"
     assert items["claude"]["status"] == "not_configured"
     assert items["ollama"]["status"] == "unreachable"
-    assert items["remotion"]["status"] == "not_built"
+    assert items["renderer"]["status"] == "ready"
+    assert items["whisper"]["status"] == "not_built"
+    assert items["piper"]["status"] in ("model_missing", "missing_binary")  # no voice files in tests
     assert items["claude"]["cost_tier"] == "paid"
     assert items["youtube_data"]["cost_tier"] == "free_tier"
     assert "ANTHROPIC_API_KEY" in items["claude"]["missing_env_vars"]

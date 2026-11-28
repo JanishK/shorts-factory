@@ -349,7 +349,7 @@ def make_idea(db, verified=True):
     return idea
 
 
-def test_production_writes_script_then_blocks_at_animation(db, monkeypatch):
+def test_production_writes_script_then_waits_for_model(db, monkeypatch):
     use_llm(monkeypatch, fake_llm())
     idea = make_idea(db)
     run = engine.create_run(db, "production", video_idea_id=idea.id)
@@ -357,7 +357,8 @@ def test_production_writes_script_then_blocks_at_animation(db, monkeypatch):
     drain(db, ready_registry(monkeypatch))
     db.refresh(run)
     assert run.executions[0].status == "succeeded", run.executions[0].error
-    assert run.executions[1].status == "not_implemented" and run.status == "blocked"
+    # the Animation Director needs the model, which is not running in tests
+    assert run.executions[1].status == "not_connected" and run.status == "blocked"
     script = db.query(Script).one()
     assert script.word_count == 23 and script.est_duration_s == 9.2
     assert len(script.scene_breakdown) == 3 and script.scene_breakdown[-1]["end_s"] == pytest.approx(9.2, abs=0.05)

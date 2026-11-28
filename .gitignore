@@ -4,7 +4,9 @@ __pycache__/
 .pytest_cache/
 node_modules/
 dist/
-media/
-voices/
+/media/
+/backend/media/
+/voices/
+/backend/voices/
 *.log
 .venv/

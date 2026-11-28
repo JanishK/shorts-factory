@@ -23,7 +23,11 @@ Collecting trends costs no model calls, so discovery can run often; research and
 - The model is unloaded from memory 2 minutes after its last call (`keep_alive`), so it isn't holding RAM between runs.
 - One worker processes one stage at a time; nothing runs in parallel unless you start more workers.
 - Autopilot is off by default. When on, it stops once the daily video target is met.
-- Planned for Phase 3: reusable animation templates and characters, cached voice clips per sentence, and per-scene re-rendering so a fix re-renders one scene, not the whole video.
+- Rendering uses Pillow + FFmpeg, not a headless browser: about 15-25 s of CPU for a 10-second video.
+- Each rendered scene is cached (14 days). Editing one scene, or a QC re-render, re-renders only that scene.
+- Narration is cached by text, voice and speed, so re-renders never re-synthesise it.
+- Caption timings come from the synthesis, so no speech-recognition model is downloaded or run.
+- The Animation Director makes one model call per video, and switches to its rule-based plan at the daily cap instead of stopping.
 
 ## Expected load (CPU only, 7B model)
-Roughly 6-10 model calls per published Short (research is shared across ideas). At 5-15 tokens/s that is a few minutes of CPU per video; rendering in Phase 3 will dominate.
+Roughly 4-8 model calls per Short: research and scoring for each topic (not every topic becomes a video), one or two for the script, one for the storyboard. At 5-15 tokens/s that is a few minutes of CPU per video, plus 15-25 s of rendering and a few seconds of narration.

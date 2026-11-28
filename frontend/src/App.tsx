@@ -54,7 +54,7 @@ export default function App() {
         <img src="/favicon.svg" className="h-8 w-8" alt="" />
         <div>
           <div className="text-sm font-semibold text-white">Shorts Factory</div>
-          <div className="text-[11px] text-zinc-500">Phase 2 · Research</div>
+          <div className="text-[11px] text-zinc-500">Phase 3 · Production</div>
         </div>
       </div>
       {NAV.map(({ to, label, icon: Icon }) => (
