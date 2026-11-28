@@ -12,7 +12,8 @@ const GROUPS: { title: string; keys: string[] }[] = [
   { title: "Production", keys: ["daily_video_target", "video_duration_seconds", "animation_style", "voice_personality", "voice_speed", "min_quality_score"] },
   { title: "Publishing", keys: ["auto_publish", "publishing_times", "publishing_timezone"] },
   { title: "Automation", keys: ["autopilot_enabled", "trend_discovery_interval_hours", "max_stage_attempts"] },
-  { title: "Budget", keys: ["max_daily_budget_usd", "max_monthly_budget_usd"] },
+  { title: "Research", keys: ["research_batch_size", "idea_backlog_size", "min_idea_score", "topic_cooldown_days", "rss_feeds", "reddit_subreddits"] },
+  { title: "Budget & usage", keys: ["max_llm_calls_per_day", "max_daily_budget_usd", "max_monthly_budget_usd"] },
 ];
 
 const TIER_LABEL = { free: "Free", free_tier: "Free tier (limited)", paid: "Paid" } as const;
@@ -51,7 +52,7 @@ export default function Settings() {
 
       <div className="grid gap-6 lg:grid-cols-2">
         {GROUPS.map((g) => (
-          <Card key={g.title} title={g.title} right={g.title === "Budget" && budget.data ? <span className="text-xs text-zinc-400">Spent today ${budget.data.spent_today_usd.toFixed(2)} · this month ${budget.data.spent_month_usd.toFixed(2)}</span> : undefined}>
+          <Card key={g.title} title={g.title} right={g.title === "Budget & usage" && budget.data ? <span className="text-xs text-zinc-400">Spent today ${budget.data.spent_today_usd.toFixed(2)} · this month ${budget.data.spent_month_usd.toFixed(2)}</span> : undefined}>
             <div className="space-y-4">
               {g.keys.map((k) => <Field key={k} spec={specs[k]} value={form[k]} onChange={(v) => setForm({ ...form, [k]: v })} />)}
             </div>

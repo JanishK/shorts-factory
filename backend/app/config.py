@@ -20,6 +20,11 @@ class Settings(BaseSettings):
     media_root: str = "./media"
     log_level: str = "INFO"
 
+    # Outbound HTTP. Wikimedia asks for a User-Agent with a way to contact you,
+    # e.g. "ShortsFactory/0.2 (you@example.com)".
+    http_user_agent: str = "ShortsFactory/0.2 (personal research tool)"
+    http_timeout_seconds: float = 20.0
+
     # Worker
     worker_poll_seconds: float = 2.0
     worker_heartbeat_timeout_seconds: int = 30
@@ -34,6 +39,7 @@ class Settings(BaseSettings):
 
     # YouTube (OAuth client for uploads + analytics; API key for public data)
     youtube_api_key: str = ""
+    youtube_region: str = "US"
     google_oauth_client_id: str = ""
     google_oauth_client_secret: str = ""
     google_oauth_redirect_uri: str = "http://localhost:8000/api/integrations/youtube/callback"

@@ -6,6 +6,7 @@ for var in ("ANTHROPIC_API_KEY", "YOUTUBE_API_KEY", "GOOGLE_OAUTH_CLIENT_ID", "G
             "LLM_PROVIDER", "REDDIT_CLIENT_ID", "REDDIT_CLIENT_SECRET", "NEWSAPI_KEY"):
     os.environ[var] = ""
 os.environ["LLM_PROVIDER"] = "ollama"
+os.environ["OLLAMA_BASE_URL"] = "http://127.0.0.1:9"  # nothing listens here: fast "unreachable"
 
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402

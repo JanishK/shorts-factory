@@ -40,15 +40,15 @@ INTEGRATIONS: tuple[Integration, ...] = (
     Integration("postgres", "PostgreSQL", "Primary database and job queue", "free", 1,
                 env_vars=("DATABASE_URL",), implemented=True),
     Integration("ollama", "Ollama (local LLM)", "Research synthesis, scoring, scripts, metadata - default, runs on your machine", "free", 2,
-                env_vars=("OLLAMA_BASE_URL", "OLLAMA_MODEL"), used_by=LLM_USERS,
+                env_vars=("OLLAMA_BASE_URL", "OLLAMA_MODEL"), used_by=LLM_USERS, implemented=True,
                 notes="Default AI provider (Tier 1). No per-use cost; needs ~8 GB free RAM for a 7B model. Weaker than Claude at writing and fact-checking.",
                 docs_url="https://ollama.com"),
     Integration("claude", "Claude API (Anthropic)", "Higher-quality research, scoring and scripts - optional upgrade", "paid", 2,
-                env_vars=("ANTHROPIC_API_KEY",), used_by=LLM_USERS, optional=True,
+                env_vars=("ANTHROPIC_API_KEY",), used_by=LLM_USERS, optional=True, implemented=True,
                 notes="Optional upgrade (Tier 2). Billed per token from the first call. Used only when LLM_PROVIDER=claude; budget caps are enforced before each call.",
                 docs_url="https://docs.claude.com/en/api/overview"),
-    Integration("youtube_data", "YouTube Data API v3", "Trending/search data, uploads, metadata", "free_tier", 2,
-                env_vars=("YOUTUBE_API_KEY",), used_by=("trend_discovery", "publishing"),
+    Integration("youtube_data", "YouTube Data API v3", "Most-popular education/science videos as a trend signal (1 quota unit per call)", "free_tier", 2,
+                env_vars=("YOUTUBE_API_KEY",), used_by=("trend_discovery", "publishing"), implemented=True, optional=True,
                 notes="No charge, but a 10,000 unit/day quota. A search costs 100 units; an upload about 1,600.",
                 docs_url="https://developers.google.com/youtube/v3/getting-started"),
     Integration("youtube_oauth", "YouTube OAuth 2.0", "Upload to your channel and read private analytics", "free_tier", 4,
@@ -60,12 +60,14 @@ INTEGRATIONS: tuple[Integration, ...] = (
                 docs_url="https://developers.google.com/youtube/analytics"),
     Integration("reddit", "Reddit API", "Trending discussions and community discovery", "free_tier", 2,
                 env_vars=("REDDIT_CLIENT_ID", "REDDIT_CLIENT_SECRET", "REDDIT_USER_AGENT"), used_by=("trend_discovery", "marketing"),
+                implemented=True, optional=True,
                 notes="Free for low-volume non-commercial use (100 req/min with OAuth). Commercial use needs Reddit's approval.",
                 docs_url="https://support.reddithelp.com/hc/en-us/articles/16160319875092-Reddit-Data-API-Wiki"),
     Integration("rss", "RSS / Atom news feeds", "News, science and tech headlines", "free", 2,
-                used_by=("trend_discovery", "research"), notes="No credentials. Feed list is configurable."),
+                used_by=("trend_discovery", "research"), implemented=True, notes="No credentials. Feed list is editable in Settings."),
     Integration("wikipedia", "Wikipedia / Wikimedia APIs", "Fact cross-checking and pageview trends", "free", 2,
-                used_by=("trend_discovery", "research"), notes="No credentials; requires a descriptive User-Agent."),
+                used_by=("trend_discovery", "research"), implemented=True,
+                notes="No credentials. Set HTTP_USER_AGENT with a contact address, as Wikimedia asks."),
     Integration("newsapi", "NewsAPI.org", "Broader news search", "free_tier", 2, env_vars=("NEWSAPI_KEY",), optional=True,
                 used_by=("trend_discovery",), notes="Free Developer plan is for development only (not production use) and delays articles 24h."),
     Integration("google_trends", "Google Trends", "Search interest momentum", "free_tier", 2, optional=True,
@@ -99,12 +101,21 @@ def status(integ: Integration, settings: Settings) -> dict:
     if integ.binary_setting:
         binary_found = shutil.which(getattr(settings, integ.binary_setting)) is not None
 
+    probe = None
+    if integ.key == "ollama" and integ.implemented and not missing_env:
+        from app.llm import probe_ollama  # local import avoids a cycle
+        probe = probe_ollama(settings)
+
     if not integ.implemented:
         state = "not_built"
     elif missing_env:
         state = "not_configured"
     elif binary_found is False:
         state = "missing_binary"
+    elif probe is not None and not probe["reachable"]:
+        state = "unreachable"
+    elif probe is not None and not probe["model_installed"]:
+        state = "model_missing"
     else:
         state = "ready"
 

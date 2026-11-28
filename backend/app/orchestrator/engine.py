@@ -34,6 +34,7 @@ from app.integrations import INTEGRATIONS, resolve, status as integration_status
 from app.models import Agent, AgentExecution, ExecutionLog, PipelineRun
 from app.orchestrator.base import (
     BaseAgent,
+    BudgetExceeded,
     NotImplementedYet,
     PermanentError,
     StageContext,
@@ -234,11 +235,11 @@ def execute(db: Session, ex: AgentExecution, registry: dict[str, BaseAgent] | No
         result = handler.run(ctx)
         if not isinstance(result, StageResult):
             raise PermanentError(f"{handler.name} returned {type(result).__name__}, expected StageResult")
-    except NotImplementedYet as e:
+    except (NotImplementedYet, BudgetExceeded) as e:
         db.rollback()
         ex = db.get(AgentExecution, ex.id)
         ex.attempt = max(ex.attempt - 1, 0)
-        finish("not_implemented")
+        finish("not_implemented" if isinstance(e, NotImplementedYet) else "budget_exceeded")
         ex.error = str(e)
         _add_log(db, ex, "warn", str(e))
         ex.run.status, ex.run.error = "blocked", str(e)

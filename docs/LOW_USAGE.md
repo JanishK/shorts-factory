@@ -1,0 +1,29 @@
+# Keeping ongoing production cheap
+
+Once the system is built, making Shorts uses **no Claude sessions and no paid APIs**. Everything runs on your machine, and the design avoids work that is not needed.
+
+## No paid calls at runtime
+- The language model is a local model served by Ollama (`LLM_PROVIDER=ollama`, the default).
+- Daily and monthly budget caps default to **$0**. Any stage that would spend money is blocked with `budget_exceeded` instead of running.
+- Trend sources are free (Wikipedia, RSS; Reddit and YouTube use free keys within their quotas).
+
+## Fewer model calls
+| Control | Where | Default |
+|---|---|---|
+| Research skipped when enough ideas already wait for your review | Settings → Research → *Idea backlog size* | 6 |
+| Topics researched per discovery run | *Research batch size* | 3 |
+| Hard daily limit on model calls (cached answers don't count) | Settings → Budget & usage → *Max LLM calls per day* | 40 |
+| Response cache: the same prompt is never generated twice | `llm_cache` table | always on |
+| Topics already used are not researched again | *Topic cool-down days* | 30 |
+| Weak ideas archived before any script is written | *Minimum idea score* | 55 |
+
+Collecting trends costs no model calls, so discovery can run often; research and scripts only happen when they are needed.
+
+## Less compute
+- The model is unloaded from memory 2 minutes after its last call (`keep_alive`), so it isn't holding RAM between runs.
+- One worker processes one stage at a time; nothing runs in parallel unless you start more workers.
+- Autopilot is off by default. When on, it stops once the daily video target is met.
+- Planned for Phase 3: reusable animation templates and characters, cached voice clips per sentence, and per-scene re-rendering so a fix re-renders one scene, not the whole video.
+
+## Expected load (CPU only, 7B model)
+Roughly 6-10 model calls per published Short (research is shared across ideas). At 5-15 tokens/s that is a few minutes of CPU per video; rendering in Phase 3 will dominate.
