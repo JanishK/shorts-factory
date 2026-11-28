@@ -1,0 +1,71 @@
+# Shorts Factory
+
+An autonomous, multi-agent production system for original animated YouTube Shorts: it discovers trending subjects, researches and fact-checks them, writes scripts, animates, narrates, renders, quality-checks, publishes (with your approval) and learns from analytics.
+
+**Status: Phase 1 (foundation) complete.** The dashboard, API, database, orchestration engine and configuration are working and tested. The 12 agents are registered and wired into the pipelines but their logic arrives in Phases 2-6; until then each one reports *not built yet* rather than pretending to work. See [docs/ROADMAP.md](docs/ROADMAP.md).
+
+## Documentation
+
+| Doc | What's in it |
+|---|---|
+| [Architecture](docs/ARCHITECTURE.md) | Approach, components, workflows, data model, project structure |
+| [Agents](docs/AGENTS.md) | How agents communicate, stage lifecycle, retries, approval gate, the 12 agents |
+| [API requirements](docs/API_REQUIREMENTS.md) | Every external service, free / free tier / paid, quotas, setup steps |
+| [Costs](docs/COSTS.md) | Free/local, mostly-free and advanced setups with estimates |
+| [Limitations](docs/LIMITATIONS.md) | Platform, content and technical risks with mitigations |
+| [Roadmap](docs/ROADMAP.md) | Phases 1-6, what's done, what's next |
+| [Decisions](docs/DECISIONS.md) | Why things are built the way they are |
+
+## Quick start (Docker)
+
+```bash
+cp .env.example .env          # nothing is required for Phase 1
+docker compose up --build
+```
+
+Open http://localhost:8080. API docs: http://localhost:8000/docs.
+
+Try it: click **Run trend discovery** on the Dashboard, then open the run from Agent Monitoring. You'll see the engine claim the first stage and block it with the reason (*planned for Phase 2*), with logs and a retry button.
+
+## Running without Docker
+
+Requirements: Python 3.12+, Node 20+, PostgreSQL 16.
+
+```bash
+# database
+createdb shorts
+export DATABASE_URL=postgresql+psycopg://<user>@localhost:5432/shorts
+
+# backend
+cd backend
+python -m venv .venv && . .venv/bin/activate
+pip install -r requirements-dev.txt
+alembic upgrade head && python -m app.seed
+uvicorn app.main:app --reload          # API on :8000
+python -m app.worker                   # in a second terminal
+
+# frontend
+cd frontend
+npm install
+npm run dev                            # dashboard on :5173 (proxies /api to :8000)
+```
+
+## Tests
+
+```bash
+cd backend
+createdb shorts_test
+DATABASE_URL=postgresql+psycopg://<user>@localhost:5432/shorts_test pytest
+cd ../frontend && npm run build        # type-check + production build
+```
+
+30 tests cover the orchestration engine (success path, approval gate, auto-publish, retries with back-off, retry exhaustion, permanent errors, unexpected exceptions, honest blocking, missing integrations, manual retry, disabled agents, QC rework limit, budget cap, cancellation, concurrent workers, stale-worker recovery, autopilot) and the API.
+
+## Safety rules built in
+
+- Approval required before publishing; auto-publish is an explicit setting.
+- No fabricated metrics: analytics only from the YouTube Analytics API.
+- No engagement automation: the marketing agent drafts, you post.
+- Paid API spend capped per day and per month.
+- Credentials only in environment variables; never stored in the database or shown in the UI.
+- Do not expose Phase 1 to the internet: it has no login yet (Phase 4).

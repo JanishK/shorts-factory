@@ -1,0 +1,196 @@
+from datetime import datetime, timedelta
+
+from fastapi import APIRouter, HTTPException
+from pydantic import BaseModel, Field
+from sqlalchemy import or_, select
+
+from app import audit
+from app.api.deps import ACTOR, DB
+from app.api.serializers import row, run as run_json
+from app.models import (
+    AnimationScene, PipelineRun, PublishingRecord, ResearchRecord, Script, SocialPromotion,
+    Storyboard, TrendingTopic, Video, VideoAnalytics, VideoIdea, Voiceover,
+)
+from app.orchestrator import engine
+
+router = APIRouter(tags=["content"])
+
+WORDS_PER_SECOND = 2.5  # conversational narration pace used for duration estimates
+
+
+class Decision(BaseModel):
+    decision: str = Field(pattern="^(approved|rejected)$")
+    note: str | None = None
+
+
+# ----------------------------- Topics & ideas ------------------------------ #
+@router.get("/topics")
+def list_topics(db: DB, limit: int = 100, decision: str | None = None):
+    q = select(TrendingTopic)
+    if decision:
+        q = q.where(TrendingTopic.decision == decision)
+    rows = db.scalars(q.order_by(TrendingTopic.last_seen_at.desc()).limit(min(limit, 500))).all()
+    ideas = {}
+    if rows:
+        for i in db.scalars(select(VideoIdea).where(VideoIdea.topic_id.in_([t.id for t in rows]))):
+            ideas.setdefault(i.topic_id, []).append(row(i))
+    return [{**row(t, "raw"), "ideas": ideas.get(t.id, [])} for t in rows]
+
+
+@router.post("/topics/{topic_id}/decision")
+def decide_topic(topic_id: int, body: Decision, db: DB):
+    t = db.get(TrendingTopic, topic_id)
+    if t is None:
+        raise HTTPException(404, "Topic not found")
+    t.decision = body.decision
+    audit.record(db, ACTOR, f"topic.{body.decision}", "trending_topic", t.id, note=body.note)
+    db.commit()
+    return row(t, "raw")
+
+
+@router.get("/topics/{topic_id}/research")
+def topic_research(topic_id: int, db: DB):
+    recs = db.scalars(select(ResearchRecord).where(ResearchRecord.topic_id == topic_id)).all()
+    return [{**row(r), "sources": [row(s) for s in r.sources]} for r in recs]
+
+
+@router.get("/ideas")
+def list_ideas(db: DB, status: str | None = None, limit: int = 100):
+    q = select(VideoIdea)
+    if status:
+        q = q.where(VideoIdea.status == status)
+    rows = db.scalars(q.order_by(VideoIdea.score_total.desc().nullslast(), VideoIdea.id.desc()).limit(limit)).all()
+    return [{**row(i), "topic_title": i.topic.title} for i in rows]
+
+
+@router.post("/ideas/{idea_id}/decision")
+def decide_idea(idea_id: int, body: Decision, db: DB):
+    i = db.get(VideoIdea, idea_id)
+    if i is None:
+        raise HTTPException(404, "Idea not found")
+    if i.status not in ("proposed", "approved", "rejected"):
+        raise HTTPException(409, f"Idea is already {i.status}")
+    i.status = body.decision
+    audit.record(db, ACTOR, f"idea.{body.decision}", "video_idea", i.id, note=body.note)
+    db.commit()
+    return row(i)
+
+
+# --------------------------------- Videos ---------------------------------- #
+@router.get("/videos")
+def list_videos(db: DB, status: str | None = None, limit: int = 100):
+    q = select(Video)
+    if status:
+        q = q.where(Video.status == status)
+    rows = db.scalars(q.order_by(Video.id.desc()).limit(limit)).all()
+    return [{**row(v), "idea_title": v.idea.title} for v in rows]
+
+
+@router.get("/videos/{video_id}")
+def video_detail(video_id: int, db: DB):
+    """Full trace: topic -> research -> idea -> scripts -> storyboard -> voiceover -> runs -> publishing -> analytics."""
+    v = db.get(Video, video_id)
+    if v is None:
+        raise HTTPException(404, "Video not found")
+    idea = v.idea
+    storyboard = db.get(Storyboard, v.storyboard_id) if v.storyboard_id else None
+    research = db.get(ResearchRecord, idea.research_record_id) if idea.research_record_id else None
+    runs = db.scalars(select(PipelineRun).where(or_(PipelineRun.video_id == v.id,
+                                                    PipelineRun.video_idea_id == idea.id))).all()
+    return {
+        "video": row(v),
+        "topic": row(idea.topic, "raw"),
+        "idea": row(idea),
+        "research": {**row(research), "sources": [row(s) for s in research.sources]} if research else None,
+        "scripts": [row(s) for s in db.scalars(select(Script).where(Script.video_idea_id == idea.id).order_by(Script.version.desc()))],
+        "storyboard": {**row(storyboard), "scenes": [row(s) for s in storyboard.scenes]} if storyboard else None,
+        "voiceover": row(db.get(Voiceover, v.voiceover_id)) if v.voiceover_id else None,
+        "runs": [run_json(r) for r in runs],
+        "publishing": [row(p) for p in db.scalars(select(PublishingRecord).where(PublishingRecord.video_id == v.id))],
+        "promotions": [row(p) for p in db.scalars(select(SocialPromotion).where(SocialPromotion.video_id == v.id))],
+        "analytics": [row(a) for a in db.scalars(select(VideoAnalytics).where(VideoAnalytics.video_id == v.id))],
+    }
+
+
+@router.post("/videos/{video_id}/decision")
+def decide_video(video_id: int, body: Decision, db: DB):
+    v = db.get(Video, video_id)
+    if v is None:
+        raise HTTPException(404, "Video not found")
+    if v.status != "awaiting_approval":
+        raise HTTPException(409, f"Video is {v.status}, not awaiting approval")
+    run = db.scalar(select(PipelineRun).where(PipelineRun.video_id == v.id,
+                                              PipelineRun.status == "awaiting_approval"))
+    if body.decision == "approved":
+        v.status, v.approved_at = "approved", engine.utcnow()
+        if run:
+            engine.approve_publishing(db, run.id, ACTOR)
+    else:
+        v.status = "rejected"
+        if run:
+            engine.cancel_run(db, run.id, ACTOR)
+    audit.record(db, ACTOR, f"video.{body.decision}", "video", v.id, note=body.note)
+    db.commit()
+    return row(v)
+
+
+class ScriptEdit(BaseModel):
+    hook: str = Field(min_length=1, max_length=500)
+    body: str = Field(min_length=1, max_length=2000)
+    payoff: str = Field(min_length=1, max_length=500)
+    alt_hook: str | None = None
+
+
+@router.put("/scripts/{script_id}")
+def edit_script(script_id: int, body: ScriptEdit, db: DB):
+    """Human edit: stores a new version (old versions are kept for traceability)."""
+    old = db.get(Script, script_id)
+    if old is None:
+        raise HTTPException(404, "Script not found")
+    vo = " ".join(p.strip() for p in (body.hook, body.body, body.payoff))
+    words = len(vo.split())
+    latest = db.scalar(select(Script.version).where(Script.video_idea_id == old.video_idea_id)
+                       .order_by(Script.version.desc()).limit(1))
+    db.query(Script).filter(Script.video_idea_id == old.video_idea_id).update({"is_current": False})
+    new = Script(video_idea_id=old.video_idea_id, version=(latest or 0) + 1, hook=body.hook,
+                 alt_hook=body.alt_hook if body.alt_hook is not None else old.alt_hook, body=body.body,
+                 payoff=body.payoff, voiceover_text=vo, scene_breakdown=old.scene_breakdown,
+                 word_count=words, est_duration_s=round(words / WORDS_PER_SECOND, 1),
+                 is_current=True, edited_by_human=True)
+    db.add(new)
+    db.flush()
+    audit.record(db, ACTOR, "script.edited", "script", new.id, previous_version=old.version)
+    db.commit()
+    return row(new)
+
+
+# -------------------------------- Calendar --------------------------------- #
+@router.get("/calendar")
+def calendar(db: DB, days: int = 14):
+    now = engine.utcnow()
+    start, end = now - timedelta(days=days), now + timedelta(days=days)
+
+    def when(v: Video) -> datetime:
+        return v.scheduled_for or v.created_at
+
+    vids = db.scalars(select(Video).where(or_(Video.scheduled_for.between(start, end),
+                                              Video.created_at.between(start, end)))).all()
+    pubs = {p.video_id: p for p in db.scalars(select(PublishingRecord).where(
+        PublishingRecord.video_id.in_([v.id for v in vids])))} if vids else {}
+    upcoming = db.scalars(select(PipelineRun).where(PipelineRun.status.in_(
+        ("queued", "running", "blocked", "awaiting_approval"))).order_by(PipelineRun.id.desc()).limit(50)).all()
+    return {
+        "items": [{"video_id": v.id, "title": v.chosen_title or v.idea.title, "status": v.status,
+                   "date": (pubs[v.id].published_at if v.id in pubs and pubs[v.id].published_at else when(v)).isoformat(),
+                   "url": pubs[v.id].url if v.id in pubs else None} for v in vids],
+        "tasks": [{"run_id": r.id, "kind": r.kind, "status": r.status, "stage": r.current_stage,
+                   "created_at": r.created_at.isoformat()} for r in upcoming],
+    }
+
+
+@router.get("/scenes/{scene_id}")
+def scene(scene_id: int, db: DB):
+    s = db.get(AnimationScene, scene_id)
+    if s is None:
+        raise HTTPException(404, "Scene not found")
+    return row(s)

@@ -1,0 +1,54 @@
+"""Environment-driven configuration.
+
+Secrets and infrastructure come from environment variables (see .env.example).
+Behavioural settings that the operator changes from the dashboard (daily target,
+quality threshold, ...) live in the `system_settings` table instead; see
+app/settings_service.py.
+"""
+from functools import lru_cache
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
+
+    # Infrastructure
+    database_url: str = "postgresql+psycopg://shorts:shorts@localhost:5432/shorts"
+    redis_url: str = ""  # optional; Phase 1 queues jobs in PostgreSQL
+    cors_origins: str = "http://localhost:5173,http://localhost:8080"
+    media_root: str = "./media"
+    log_level: str = "INFO"
+
+    # Worker
+    worker_poll_seconds: float = 2.0
+    worker_heartbeat_timeout_seconds: int = 30
+
+    # AI
+    anthropic_api_key: str = ""
+    claude_model: str = "claude-opus-5-5"
+
+    # YouTube (OAuth client for uploads + analytics; API key for public data)
+    youtube_api_key: str = ""
+    google_oauth_client_id: str = ""
+    google_oauth_client_secret: str = ""
+    google_oauth_redirect_uri: str = "http://localhost:8000/api/integrations/youtube/callback"
+
+    # Reddit
+    reddit_client_id: str = ""
+    reddit_client_secret: str = ""
+    reddit_user_agent: str = ""
+
+    # News
+    newsapi_key: str = ""
+
+    # Local tools (paths / binaries)
+    piper_binary: str = "piper"
+    piper_voices_dir: str = "./voices"
+    ffmpeg_binary: str = "ffmpeg"
+    whisper_model: str = "base"
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()

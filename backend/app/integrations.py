@@ -1,0 +1,117 @@
+"""Registry of external services and local tools.
+
+Status is computed honestly:
+  * credentials_present  - the env vars are set (values are never exposed)
+  * implemented          - the integration code exists in this build
+  * status               - "ready" only when both are true; otherwise
+                            "not_built", "not_configured" or "missing_binary"
+
+Cost tiers:
+  free       - open source / no account charges
+  free_tier  - has a limited free allowance; you pay or are throttled above it
+  paid       - billed per use from the first call
+"""
+import shutil
+from dataclasses import dataclass, field
+
+from app.config import Settings
+
+
+@dataclass(frozen=True)
+class Integration:
+    key: str
+    name: str
+    purpose: str
+    cost_tier: str
+    phase: int
+    env_vars: tuple[str, ...] = ()
+    binary_setting: str | None = None  # Settings attribute holding a binary name/path
+    implemented: bool = False
+    notes: str = ""
+    docs_url: str = ""
+    optional: bool = False
+    used_by: tuple[str, ...] = field(default_factory=tuple)
+
+
+INTEGRATIONS: tuple[Integration, ...] = (
+    Integration("postgres", "PostgreSQL", "Primary database and job queue", "free", 1,
+                env_vars=("DATABASE_URL",), implemented=True),
+    Integration("claude", "Claude API (Anthropic)", "Research synthesis, scoring, scripts, metadata", "paid", 2,
+                env_vars=("ANTHROPIC_API_KEY",), used_by=("research", "strategist", "scriptwriter", "animation_director", "seo", "marketing", "quality_control", "improvement"),
+                notes="Billed per token from the first call. Budget caps in Settings are enforced before each call.",
+                docs_url="https://docs.claude.com/en/api/overview"),
+    Integration("youtube_data", "YouTube Data API v3", "Trending/search data, uploads, metadata", "free_tier", 2,
+                env_vars=("YOUTUBE_API_KEY",), used_by=("trend_discovery", "publishing"),
+                notes="No charge, but a 10,000 unit/day quota. A search costs 100 units; an upload about 1,600.",
+                docs_url="https://developers.google.com/youtube/v3/getting-started"),
+    Integration("youtube_oauth", "YouTube OAuth 2.0", "Upload to your channel and read private analytics", "free_tier", 4,
+                env_vars=("GOOGLE_OAUTH_CLIENT_ID", "GOOGLE_OAUTH_CLIENT_SECRET"), used_by=("publishing", "analytics"),
+                notes="Uploads from an unaudited Google Cloud project are locked to private until the project passes YouTube's API audit.",
+                docs_url="https://developers.google.com/youtube/v3/guides/authentication"),
+    Integration("youtube_analytics", "YouTube Analytics API", "Retention, engaged views, subscribers, traffic sources", "free_tier", 6,
+                env_vars=("GOOGLE_OAUTH_CLIENT_ID", "GOOGLE_OAUTH_CLIENT_SECRET"), used_by=("analytics",),
+                docs_url="https://developers.google.com/youtube/analytics"),
+    Integration("reddit", "Reddit API", "Trending discussions and community discovery", "free_tier", 2,
+                env_vars=("REDDIT_CLIENT_ID", "REDDIT_CLIENT_SECRET", "REDDIT_USER_AGENT"), used_by=("trend_discovery", "marketing"),
+                notes="Free for low-volume non-commercial use (100 req/min with OAuth). Commercial use needs Reddit's approval.",
+                docs_url="https://support.reddithelp.com/hc/en-us/articles/16160319875092-Reddit-Data-API-Wiki"),
+    Integration("rss", "RSS / Atom news feeds", "News, science and tech headlines", "free", 2,
+                used_by=("trend_discovery", "research"), notes="No credentials. Feed list is configurable."),
+    Integration("wikipedia", "Wikipedia / Wikimedia APIs", "Fact cross-checking and pageview trends", "free", 2,
+                used_by=("trend_discovery", "research"), notes="No credentials; requires a descriptive User-Agent."),
+    Integration("newsapi", "NewsAPI.org", "Broader news search", "free_tier", 2, env_vars=("NEWSAPI_KEY",), optional=True,
+                used_by=("trend_discovery",), notes="Free Developer plan is for development only (not production use) and delays articles 24h."),
+    Integration("google_trends", "Google Trends", "Search interest momentum", "free_tier", 2, optional=True,
+                used_by=("trend_discovery",),
+                notes="Google's official Trends API is in limited alpha (application required). Unofficial scrapers are not used because they break Google's terms."),
+    Integration("tiktok_creative_center", "TikTok Creative Center", "TikTok trend signals", "free", 2, optional=True,
+                used_by=("trend_discovery",),
+                notes="No public API. Shown as unavailable; the system will not scrape it."),
+    Integration("piper", "Piper TTS (local)", "Offline neural voiceovers", "free", 3, binary_setting="piper_binary",
+                used_by=("voiceover",), docs_url="https://github.com/rhasspy/piper"),
+    Integration("ffmpeg", "FFmpeg (local)", "Audio/video muxing, encoding, probing", "free", 3, binary_setting="ffmpeg_binary",
+                used_by=("video_production", "quality_control")),
+    Integration("remotion", "Remotion (local render)", "Programmatic React/SVG animation rendering", "free", 3,
+                used_by=("video_production",),
+                notes="Free for individuals and companies of up to 3 people; larger companies need a paid company licence."),
+    Integration("whisper", "Whisper (local)", "Word-level timing for subtitles and QC transcription", "free", 3,
+                used_by=("video_production", "quality_control")),
+)
+
+
+def status(integ: Integration, settings: Settings) -> dict:
+    missing_env = [v for v in integ.env_vars if not getattr(settings, v.lower(), "")]
+    binary_found = None
+    if integ.binary_setting:
+        binary_found = shutil.which(getattr(settings, integ.binary_setting)) is not None
+
+    if not integ.implemented:
+        state = "not_built"
+    elif missing_env:
+        state = "not_configured"
+    elif binary_found is False:
+        state = "missing_binary"
+    else:
+        state = "ready"
+
+    return {
+        "key": integ.key,
+        "name": integ.name,
+        "purpose": integ.purpose,
+        "cost_tier": integ.cost_tier,
+        "phase": integ.phase,
+        "env_vars": list(integ.env_vars),
+        "missing_env_vars": missing_env,
+        "credentials_present": not missing_env if integ.env_vars else None,
+        "binary_found": binary_found,
+        "implemented": integ.implemented,
+        "optional": integ.optional,
+        "status": state,
+        "notes": integ.notes,
+        "docs_url": integ.docs_url,
+        "used_by": list(integ.used_by),
+    }
+
+
+def all_statuses(settings: Settings) -> list[dict]:
+    return [status(i, settings) for i in INTEGRATIONS]

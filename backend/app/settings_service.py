@@ -1,0 +1,108 @@
+"""Operator-controlled settings stored in `system_settings`.
+
+Each setting has a default, a type and bounds. Unknown keys are rejected so the
+dashboard cannot write junk into the table.
+"""
+from dataclasses import dataclass
+from typing import Any
+
+from sqlalchemy.orm import Session
+
+from app.models import SystemSetting
+
+
+@dataclass(frozen=True)
+class SettingSpec:
+    default: Any
+    type: type
+    description: str
+    choices: tuple | None = None
+    min: float | None = None
+    max: float | None = None
+
+
+ANIMATION_STYLES = ("auto", "motion_graphics_2d", "educational_3d", "cinematic")
+VOICE_PERSONALITIES = ("calm_narrator", "energetic_host", "curious_explainer", "documentary")
+
+SPECS: dict[str, SettingSpec] = {
+    "daily_video_target": SettingSpec(3, int, "Shorts to produce per day", min=0, max=20),
+    "video_duration_seconds": SettingSpec(8, int, "Target video length in seconds", min=5, max=60),
+    "animation_style": SettingSpec("auto", str, "Default animation style", choices=ANIMATION_STYLES),
+    "voice_personality": SettingSpec("curious_explainer", str, "Default narrator voice", choices=VOICE_PERSONALITIES),
+    "voice_speed": SettingSpec(1.0, float, "Narration speed multiplier", min=0.7, max=1.4),
+    "publishing_times": SettingSpec(["12:00", "17:00", "20:00"], list, "Daily publish slots (24h, channel time zone)"),
+    "publishing_timezone": SettingSpec("UTC", str, "Time zone for publish slots"),
+    "auto_publish": SettingSpec(False, bool, "Publish without human approval (keep off until quality is proven)"),
+    "autopilot_enabled": SettingSpec(False, bool, "Let the scheduler start pipelines automatically"),
+    "trend_discovery_interval_hours": SettingSpec(6, int, "Hours between automatic trend scans", min=4, max=24),
+    "min_quality_score": SettingSpec(85, int, "QC score below which videos go back for correction", min=50, max=100),
+    "max_stage_attempts": SettingSpec(3, int, "Retries per pipeline stage before failing", min=1, max=10),
+    "max_daily_budget_usd": SettingSpec(2.0, float, "Hard cap on paid API spend per day", min=0, max=1000),
+    "max_monthly_budget_usd": SettingSpec(30.0, float, "Hard cap on paid API spend per month", min=0, max=10000),
+}
+
+
+class SettingsError(ValueError):
+    pass
+
+
+def _coerce(key: str, value: Any) -> Any:
+    spec = SPECS[key]
+    if spec.type is float and isinstance(value, int) and not isinstance(value, bool):
+        value = float(value)
+    if spec.type is int and isinstance(value, float) and value.is_integer():
+        value = int(value)
+    if not isinstance(value, spec.type) or (spec.type is int and isinstance(value, bool)):
+        raise SettingsError(f"{key}: expected {spec.type.__name__}")
+    if spec.choices and value not in spec.choices:
+        raise SettingsError(f"{key}: must be one of {', '.join(spec.choices)}")
+    if spec.min is not None and value < spec.min:
+        raise SettingsError(f"{key}: must be >= {spec.min}")
+    if spec.max is not None and value > spec.max:
+        raise SettingsError(f"{key}: must be <= {spec.max}")
+    if key == "publishing_times":
+        for t in value:
+            parts = str(t).split(":")
+            if len(parts) != 2 or not all(p.isdigit() for p in parts) or int(parts[0]) > 23 or int(parts[1]) > 59:
+                raise SettingsError("publishing_times: use HH:MM values")
+    return value
+
+
+def get_all(db: Session) -> dict[str, Any]:
+    stored = {row.key: row.value for row in db.query(SystemSetting).all()}
+    return {k: stored.get(k, spec.default) for k, spec in SPECS.items()}
+
+
+def get(db: Session, key: str) -> Any:
+    row = db.get(SystemSetting, key)
+    return row.value if row is not None else SPECS[key].default
+
+
+def update(db: Session, changes: dict[str, Any], actor: str) -> dict[str, Any]:
+    unknown = set(changes) - set(SPECS)
+    if unknown:
+        raise SettingsError(f"Unknown settings: {', '.join(sorted(unknown))}")
+    clean = {k: _coerce(k, v) for k, v in changes.items()}
+    for k, v in clean.items():
+        row = db.get(SystemSetting, k)
+        if row is None:
+            db.add(SystemSetting(key=k, value=v, updated_by=actor))
+        else:
+            row.value = v
+            row.updated_by = actor
+    return clean
+
+
+def describe() -> list[dict[str, Any]]:
+    return [
+        {
+            "key": k,
+            "default": s.default,
+            "type": s.type.__name__,
+            "description": s.description,
+            "choices": list(s.choices) if s.choices else None,
+            "min": s.min,
+            "max": s.max,
+        }
+        for k, s in SPECS.items()
+    ]

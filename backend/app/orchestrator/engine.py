@@ -1,0 +1,337 @@
+"""Pipeline engine: creates runs, hands stages to agents, records results.
+
+Queueing uses PostgreSQL (`SELECT ... FOR UPDATE SKIP LOCKED`) so that several
+workers can run safely without Redis. Every stage has its own status, attempt
+counter, logs and error, and a failing stage never silently breaks the run:
+the run moves to `failed` or `blocked` with the reason attached.
+
+Execution statuses
+  waiting          earlier stages not finished yet
+  pending          ready to be claimed by a worker
+  running          claimed by a worker
+  retrying         failed transiently; will run again at next_attempt_at
+  succeeded        done
+  failed           exhausted retries or hit a permanent error
+  not_implemented  agent logic not built in this release      (blocks run)
+  not_connected    a required integration is not ready         (blocks run)
+  disabled         agent switched off in the dashboard          (blocks run)
+  budget_exceeded  paid-API spend cap reached                   (blocks run)
+  cancelled        run was cancelled
+"""
+from __future__ import annotations
+
+import logging
+import time
+from datetime import UTC, datetime, timedelta
+from decimal import Decimal
+
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from app import audit, settings_service
+from app.config import get_settings
+from app.integrations import INTEGRATIONS, status as integration_status
+from app.models import Agent, AgentExecution, ExecutionLog, PipelineRun
+from app.orchestrator.base import (
+    BaseAgent,
+    NotImplementedYet,
+    PermanentError,
+    StageContext,
+    StageResult,
+)
+from app.orchestrator.pipelines import APPROVAL_GATED_STAGES, MAX_REWORK_LOOPS, PIPELINES
+from app.orchestrator.registry import REGISTRY
+
+log = logging.getLogger(__name__)
+
+BLOCKING_STATUSES = {"not_implemented", "not_connected", "disabled", "budget_exceeded"}
+CLAIMABLE_STATUSES = ("pending", "retrying")
+RETRY_BASE_SECONDS = 15
+RETRY_MAX_SECONDS = 15 * 60
+
+
+def utcnow() -> datetime:
+    return datetime.now(UTC)
+
+
+class PipelineError(ValueError):
+    pass
+
+
+# --------------------------------------------------------------------------- #
+# Creating and controlling runs
+# --------------------------------------------------------------------------- #
+def create_run(db: Session, kind: str, trigger: str = "manual", video_idea_id: int | None = None,
+               context: dict | None = None, actor: str = "system") -> PipelineRun:
+    if kind not in PIPELINES:
+        raise PipelineError(f"Unknown pipeline kind: {kind}")
+    if kind == "production" and video_idea_id is None:
+        raise PipelineError("A production run needs an approved video idea.")
+
+    max_attempts = settings_service.get(db, "max_stage_attempts")
+    agent_ids = {a.key: a.id for a in db.scalars(select(Agent))}
+    run = PipelineRun(kind=kind, trigger=trigger, video_idea_id=video_idea_id, status="queued",
+                      context={"outputs": {}, **(context or {})})
+    db.add(run)
+    db.flush()
+    for i, stage in enumerate(PIPELINES[kind]):
+        db.add(AgentExecution(
+            pipeline_run_id=run.id, stage=stage, sequence=i, agent_id=agent_ids.get(stage),
+            status="pending" if i == 0 else "waiting", max_attempts=max_attempts, input={},
+        ))
+    run.current_stage = PIPELINES[kind][0]
+    audit.record(db, actor, "pipeline.created", "pipeline_run", run.id, kind=kind, trigger=trigger)
+    db.flush()
+    return run
+
+
+def _add_log(db: Session, ex: AgentExecution, level: str, message: str) -> None:
+    db.add(ExecutionLog(execution_id=ex.id, level=level, message=message))
+    getattr(log, "warning" if level == "warn" else level if level in ("info", "error") else "info")(
+        "[run %s/%s] %s", ex.pipeline_run_id, ex.stage, message)
+
+
+def retry_stage(db: Session, execution_id: int, actor: str) -> AgentExecution:
+    ex = db.get(AgentExecution, execution_id)
+    if ex is None:
+        raise PipelineError("Execution not found")
+    if ex.status not in BLOCKING_STATUSES | {"failed"}:
+        raise PipelineError(f"Only failed or blocked stages can be retried (status is {ex.status}).")
+    ex.status, ex.attempt, ex.error, ex.next_attempt_at = "pending", 0, None, None
+    ex.run.status, ex.run.error, ex.run.finished_at = "running", None, None
+    ex.run.current_stage = ex.stage
+    _add_log(db, ex, "info", f"Manual retry requested by {actor}")
+    audit.record(db, actor, "pipeline.stage_retry", "agent_execution", ex.id, stage=ex.stage)
+    return ex
+
+
+def cancel_run(db: Session, run_id: int, actor: str) -> PipelineRun:
+    run = db.get(PipelineRun, run_id)
+    if run is None:
+        raise PipelineError("Run not found")
+    if run.status in ("succeeded", "failed", "cancelled"):
+        raise PipelineError(f"Run already {run.status}")
+    for ex in run.executions:
+        if ex.status in ("waiting", "pending", "retrying", *BLOCKING_STATUSES):
+            ex.status = "cancelled"
+    run.status, run.finished_at = "cancelled", utcnow()
+    audit.record(db, actor, "pipeline.cancelled", "pipeline_run", run.id)
+    return run
+
+
+def approve_publishing(db: Session, run_id: int, actor: str) -> PipelineRun:
+    run = db.get(PipelineRun, run_id)
+    if run is None or run.status != "awaiting_approval":
+        raise PipelineError("Run is not awaiting approval")
+    gate = next(ex for ex in run.executions if ex.stage in APPROVAL_GATED_STAGES and ex.status == "waiting")
+    gate.status = "pending"
+    run.status = "running"
+    run.current_stage = gate.stage
+    _add_log(db, gate, "info", f"Publishing approved by {actor}")
+    audit.record(db, actor, "pipeline.publish_approved", "pipeline_run", run.id)
+    return run
+
+
+# --------------------------------------------------------------------------- #
+# Worker side
+# --------------------------------------------------------------------------- #
+def claim_next(db: Session, worker_id: str) -> AgentExecution | None:
+    """Atomically claim one runnable stage. Commits the claim."""
+    now = utcnow()
+    stmt = (
+        select(AgentExecution)
+        .where(AgentExecution.status.in_(CLAIMABLE_STATUSES))
+        .where((AgentExecution.next_attempt_at.is_(None)) | (AgentExecution.next_attempt_at <= now))
+        .order_by(AgentExecution.id)
+        .limit(1)
+        .with_for_update(skip_locked=True)
+    )
+    ex = db.scalars(stmt).first()
+    if ex is None:
+        db.rollback()
+        return None
+    ex.status = "running"
+    ex.attempt += 1
+    ex.locked_by = worker_id
+    ex.started_at = now
+    ex.run.status = "running"
+    ex.run.current_stage = ex.stage
+    ex.run.started_at = ex.run.started_at or now
+    _add_log(db, ex, "info", f"Attempt {ex.attempt}/{ex.max_attempts} started on {worker_id}")
+    db.commit()
+    return ex
+
+
+def spend_today(db: Session) -> Decimal:
+    start = utcnow().replace(hour=0, minute=0, second=0, microsecond=0)
+    total = db.scalar(select(func.coalesce(func.sum(AgentExecution.cost_usd), 0))
+                      .where(AgentExecution.created_at >= start))
+    return Decimal(total or 0)
+
+
+def spend_this_month(db: Session) -> Decimal:
+    start = utcnow().replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    total = db.scalar(select(func.coalesce(func.sum(AgentExecution.cost_usd), 0))
+                      .where(AgentExecution.created_at >= start))
+    return Decimal(total or 0)
+
+
+def _preflight(db: Session, ex: AgentExecution, handler: BaseAgent, settings: dict) -> tuple[str, str] | None:
+    """Return (status, reason) if the stage cannot run, else None."""
+    if ex.agent is not None and not ex.agent.enabled:
+        return "disabled", f"{handler.name} is disabled in Agent Monitoring."
+    if not handler.implemented:
+        return "not_implemented", f"{handler.name} is planned for Phase {handler.phase} and is not built yet."
+    cfg = get_settings()
+    by_key = {i.key: i for i in INTEGRATIONS}
+    not_ready = [by_key[k].name for k in handler.requires if integration_status(by_key[k], cfg)["status"] != "ready"]
+    if not_ready:
+        return "not_connected", "Required integration not ready: " + ", ".join(not_ready)
+    if handler.uses_paid_api:
+        if spend_today(db) >= Decimal(str(settings["max_daily_budget_usd"])):
+            return "budget_exceeded", "Daily API budget reached."
+        if spend_this_month(db) >= Decimal(str(settings["max_monthly_budget_usd"])):
+            return "budget_exceeded", "Monthly API budget reached."
+    return None
+
+
+def execute(db: Session, ex: AgentExecution, registry: dict[str, BaseAgent] | None = None) -> AgentExecution:
+    """Run one claimed stage and persist the outcome. Commits."""
+    registry = registry or REGISTRY
+    run = ex.run
+    handler = registry.get(ex.stage)
+    settings = settings_service.get_all(db)
+    t0 = time.monotonic()
+
+    def finish(status: str) -> None:
+        ex.status = status
+        ex.finished_at = utcnow()
+        ex.duration_ms = int((time.monotonic() - t0) * 1000)
+        ex.locked_by = None
+
+    if handler is None:
+        finish("failed")
+        ex.error = f"No handler registered for stage {ex.stage}"
+        _fail_run(db, run, ex.error)
+        db.commit()
+        return ex
+
+    blocked = _preflight(db, ex, handler, settings)
+    if blocked:
+        status, reason = blocked
+        ex.attempt = max(ex.attempt - 1, 0)  # a blocked check is not a real attempt
+        finish(status)
+        ex.error = reason
+        _add_log(db, ex, "warn", reason)
+        run.status, run.error = "blocked", reason
+        db.commit()
+        return ex
+
+    ctx = StageContext(db=db, run=run, execution=ex, settings=settings,
+                       log=lambda level, msg: _add_log(db, ex, level, msg))
+    try:
+        result = handler.run(ctx)
+        if not isinstance(result, StageResult):
+            raise PermanentError(f"{handler.name} returned {type(result).__name__}, expected StageResult")
+    except NotImplementedYet as e:
+        db.rollback()
+        ex = db.get(AgentExecution, ex.id)
+        ex.attempt = max(ex.attempt - 1, 0)
+        finish("not_implemented")
+        ex.error = str(e)
+        _add_log(db, ex, "warn", str(e))
+        ex.run.status, ex.run.error = "blocked", str(e)
+        db.commit()
+        return ex
+    except Exception as e:  # noqa: BLE001 - every failure must be recorded
+        db.rollback()
+        ex = db.get(AgentExecution, ex.id)
+        permanent = isinstance(e, PermanentError)
+        msg = f"{type(e).__name__}: {e}"
+        ex.error = msg
+        if not permanent and ex.attempt < ex.max_attempts:
+            delay = min(RETRY_BASE_SECONDS * 2 ** (ex.attempt - 1), RETRY_MAX_SECONDS)
+            finish("retrying")
+            ex.next_attempt_at = utcnow() + timedelta(seconds=delay)
+            _add_log(db, ex, "warn", f"{msg} - retrying in {delay}s")
+        else:
+            finish("failed")
+            reason = "permanent error" if permanent else f"failed after {ex.attempt} attempts"
+            _add_log(db, ex, "error", f"{msg} ({reason})")
+            _fail_run(db, ex.run, f"{ex.stage}: {msg}")
+        db.commit()
+        return ex
+
+    # Success
+    finish("succeeded")
+    ex.output = result.output
+    ex.cost_usd = result.cost_usd
+    ex.error = None
+    outputs = dict(run.context.get("outputs", {}))
+    outputs[ex.stage] = result.output
+    run.context = {**run.context, "outputs": outputs}
+    _add_log(db, ex, "info", f"Succeeded in {ex.duration_ms} ms")
+
+    if result.rework_stage:
+        _send_back(db, run, ex, result.rework_stage, result.rework_reason or "")
+    else:
+        _advance(db, run, ex, settings)
+    db.commit()
+    return ex
+
+
+def _fail_run(db: Session, run: PipelineRun, reason: str) -> None:
+    run.status, run.error, run.finished_at = "failed", reason, utcnow()
+    for other in run.executions:
+        if other.status == "waiting":
+            other.status = "cancelled"
+
+
+def _advance(db: Session, run: PipelineRun, ex: AgentExecution, settings: dict) -> None:
+    nxt = next((e for e in run.executions if e.sequence == ex.sequence + 1), None)
+    if nxt is None:
+        run.status, run.finished_at, run.current_stage = "succeeded", utcnow(), None
+        return
+    run.current_stage = nxt.stage
+    if nxt.stage in APPROVAL_GATED_STAGES and not settings.get("auto_publish", False):
+        run.status = "awaiting_approval"
+        _add_log(db, nxt, "info", "Waiting for human approval before publishing")
+        return
+    nxt.status = "pending"
+
+
+def _send_back(db: Session, run: PipelineRun, ex: AgentExecution, target: str, reason: str) -> None:
+    loops = int(run.context.get("rework_loops", 0)) + 1
+    target_ex = next((e for e in run.executions if e.stage == target), None)
+    if target_ex is None or target_ex.sequence >= ex.sequence:
+        _fail_run(db, run, f"{ex.stage} requested rework of invalid stage {target}")
+        return
+    if loops > MAX_REWORK_LOOPS:
+        _add_log(db, ex, "error", f"Rework limit ({MAX_REWORK_LOOPS}) reached: {reason}")
+        _fail_run(db, run, f"Rejected by {ex.stage} after {MAX_REWORK_LOOPS} correction loops: {reason}")
+        return
+    run.context = {**run.context, "rework_loops": loops, "rework_reason": reason}
+    for e in run.executions:
+        if target_ex.sequence <= e.sequence <= ex.sequence:
+            e.status = "pending" if e.id == target_ex.id else "waiting"
+            e.attempt, e.next_attempt_at = 0, None
+    run.current_stage = target
+    _add_log(db, ex, "warn", f"Sent back to {target} (loop {loops}/{MAX_REWORK_LOOPS}): {reason}")
+
+
+def recover_stale(db: Session, timeout_seconds: int) -> int:
+    """Re-queue stages left `running` by a worker that stopped heartbeating."""
+    from app.models import WorkerHeartbeat
+
+    cutoff = utcnow() - timedelta(seconds=timeout_seconds)
+    alive = {w.worker_id for w in db.scalars(select(WorkerHeartbeat).where(WorkerHeartbeat.last_seen >= cutoff))}
+    stale = [e for e in db.scalars(select(AgentExecution).where(AgentExecution.status == "running"))
+             if e.locked_by not in alive]
+    for e in stale:
+        _add_log(db, e, "warn", f"Worker {e.locked_by} stopped responding; re-queued")
+        e.status, e.locked_by = ("retrying", None) if e.attempt < e.max_attempts else ("failed", None)
+        if e.status == "failed":
+            e.error = "Worker died during final attempt"
+            _fail_run(db, e.run, f"{e.stage}: worker died")
+    db.commit()
+    return len(stale)

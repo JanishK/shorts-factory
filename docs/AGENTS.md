@@ -1,0 +1,85 @@
+# Agents and how they communicate
+
+## Principle: agents talk through the database, coordinated by the engine
+
+Agents never call each other. Each pipeline stage is one `agent_executions` row. The engine:
+
+1. **claims** the next runnable stage (`pending`, or `retrying` whose back-off has elapsed) with `SELECT … FOR UPDATE SKIP LOCKED`, so any number of workers can run safely;
+2. runs a **preflight**: is the agent enabled, implemented, are its integrations ready, is there budget left;
+3. calls `agent.run(ctx)`. The context gives the agent a DB session, the run, the stage, current settings, a logger, and `ctx.upstream` (outputs of earlier stages in the same run). Agents also read and write domain tables (topics, scripts, scenes, …);
+4. **persists** the `StageResult` (output JSON, cost), appends logs, then queues the next stage, pauses at the approval gate, or sends the run back for rework.
+
+Because everything goes through rows, the dashboard can show exactly what each agent is doing, and a crashed worker loses nothing: its stage is re-queued by heartbeat recovery.
+
+## The agent contract (`app/orchestrator/base.py`)
+
+```python
+class MyAgent(BaseAgent):
+    key = "scriptwriter"
+    name = "Scriptwriter"
+    phase = 2
+    implemented = True
+    requires = ("claude",)       # integration keys that must be "ready"
+    uses_paid_api = True         # subject to the budget cap
+
+    def run(self, ctx: StageContext) -> StageResult:
+        idea = ctx.db.get(VideoIdea, ctx.run.video_idea_id)
+        ctx.log("info", f"Writing script for idea {idea.id}")
+        ...
+        return StageResult(output={"script_id": script.id}, cost_usd=Decimal("0.012"))
+```
+
+Errors an agent can raise:
+
+| Exception | Engine behaviour |
+|---|---|
+| `TransientError` (or any unexpected exception) | Retry with exponential back-off (15 s, 30 s, 60 s … max 15 min) up to `max_stage_attempts`, then fail the run |
+| `PermanentError` | Fail the stage and run immediately, no retry |
+| `NotImplementedYet` | Block the run with status `not_implemented` |
+
+All database changes an agent made during a failed attempt are rolled back, so a retry starts clean.
+
+## Stage statuses
+
+| Status | Meaning | Run status |
+|---|---|---|
+| `waiting` | earlier stages not done | — |
+| `pending` | ready to be claimed | running |
+| `running` | a worker is on it | running |
+| `retrying` | failed transiently; next attempt scheduled | running |
+| `succeeded` | done | next stage / succeeded |
+| `failed` | out of retries or permanent error | **failed** (later stages cancelled) |
+| `not_implemented` / `not_connected` / `disabled` / `budget_exceeded` | cannot run, with the reason recorded | **blocked** (manual *Retry stage* resumes it) |
+| `cancelled` | run cancelled | cancelled |
+
+A blocked preflight does not consume an attempt.
+
+## Control points
+
+- **Approval gate.** Before `publishing`, a production run moves to `awaiting_approval` unless *auto-publish* is on. Approving the video (Video Studio) or the run (run inspector) releases it.
+- **QC rework loop.** Quality Control can return `StageResult(rework_stage="video_production", rework_reason=...)`. The engine re-queues that stage and every stage after it, up to 2 correction loops; a third rejection fails the run with the reasons attached.
+- **Budget cap.** Agents marked `uses_paid_api` are blocked when today's or this month's recorded spend reaches the cap in Settings.
+- **Agent switch.** Any agent can be disabled from Agent Monitoring; runs that reach it block with `disabled`.
+- **Autopilot** (`scheduler.py`, off by default) starts a discovery run every *N* hours if none is active, and production runs for the best-scored approved ideas until the daily target is met.
+
+## The 12 agents
+
+| # | Agent | Phase | Needs | Paid API | Reads → writes |
+|---|---|---|---|---|---|
+| 1 | Trend Discovery | 2 | RSS/Wikipedia (free); YouTube, Reddit when configured | no | sources → `trending_topics` (de-duplicated by `dedupe_key`, `times_seen` incremented) |
+| 2 | Research & Fact-Checking | 2 | Claude | yes | topic → `research_records`, `research_sources` (verified vs speculative, flags) |
+| 3 | Viral Content Strategist | 2 | Claude | yes | researched topics + past performance → `video_ideas` with 0-100 score breakdown and rationale |
+| 4 | Scriptwriter | 2 | Claude | yes | idea + research → `scripts` (hook, alt hook, body, payoff, voiceover text, scenes, duration; flags `needs_longer_format`) |
+| 5 | Animation Director | 3 | Claude | yes | script → `storyboards`, `animation_scenes` (timing, visuals, camera, transitions, palette) |
+| 6 | Voiceover | 3 | Piper | no | script → `voiceovers` (WAV, duration, word timings) |
+| 7 | Video Production | 3 | Remotion, FFmpeg | no | scenes + voiceover → rendered scenes, captions, music/SFX → `videos.file_path` |
+| 8 | Quality Control | 3 | FFmpeg (+ Whisper) | text checks via Claude optional | video → `qc_score`, `qc_report`; rework if below threshold |
+| 9 | SEO & Metadata | 4 | Claude | yes | video + script → 3 titles, description, hashtags, keywords, cover |
+| 10 | Organic Marketing | 5 | Claude | yes | video → `social_promotions` drafts (never posts) |
+| — | YouTube Publisher (not an agent) | 4 | YouTube OAuth | no | approved video → `publishing_records` |
+| 11 | Analytics | 6 | YouTube Analytics | no | uploads → `video_analytics` at 24 h / 48 h / 7 d + daily rows |
+| 12 | Continuous Improvement | 6 | Claude | yes | analytics + `experiments` → updated strategy weights, new experiments |
+
+## Learning loop (Phase 6 design)
+
+The Improvement agent never changes strategy because of one video. It runs explicit experiments (`experiments` table: hypothesis, variable, variants, minimum sample size). A variant is only promoted when it has at least the minimum sample on each side and the retention difference is larger than the noise between comparable videos. Promoted findings become weights the Strategist and Scriptwriter read on their next run.

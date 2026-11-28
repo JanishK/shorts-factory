@@ -1,0 +1,1 @@
+{"root":["./src/App.tsx","./src/api.ts","./src/main.tsx","./src/components/RunList.tsx","./src/components/ui.tsx","./src/pages/Agents.tsx","./src/pages/Analytics.tsx","./src/pages/Calendar.tsx","./src/pages/Dashboard.tsx","./src/pages/Marketing.tsx","./src/pages/RunDetail.tsx","./src/pages/Settings.tsx","./src/pages/Studio.tsx","./src/pages/Trends.tsx"],"version":"5.6.3"}
