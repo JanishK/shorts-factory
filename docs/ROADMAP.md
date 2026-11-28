@@ -43,12 +43,17 @@ Everything in Phase 2 runs at $0 with a local model served by Ollama.
 
 **Remaining from Phase 3**: real Piper voices could not be downloaded in the build sandbox, so narration was tested with a stand-in; the first run on your machine is the real listening test.
 
-## Phase 4 — Publishing
-- Dashboard login; encrypted token storage.
-- YouTube OAuth connect flow, resumable uploads, metadata, visibility, scheduled publish time, synthetic-content flag, quota tracking.
-- SEO agent: three titles, description, hashtags, keywords, cover frame.
-- Content calendar driven by publish slots.
-- **Exit**: approve in the dashboard → video appears on the channel at the scheduled time (private until the API audit passes).
+## Phase 4 — Publishing ✅
+
+- **Login**: optional single-operator password (`DASHBOARD_PASSWORD`), signed HttpOnly session cookie, lockout after repeated failures, every route protected.
+- **YouTube connection**: *Connect YouTube* in Settings runs Google's OAuth flow; the token is encrypted with `SECRET_KEY`, refreshed automatically, revocable with *Disconnect*.
+- **Uploads**: resumable, chunked uploads with resume after server errors; Education category, tags, `containsSyntheticMedia` from Settings; private with a publish time at the next free slot (channel time zone), or your chosen visibility. Quota is counted (1,600 units per upload, 10,000 a day) and blocks before going over. A stage retry never uploads twice.
+- **SEO agent**: three titles checked for clickbait, shouting, unsaid numbers and length; description with the best sources, licence credits and a note that narration is computer-generated; `#Shorts` plus topic hashtags; keywords within YouTube's limit. One model call, with a rule-based fallback at the cap.
+- **Approval gate**: the video shows *awaiting approval* in Video Studio; publishing waits for you, even for runs started directly at publishing.
+- **Video Studio**: title choice and description/tag editing (same checks), publishing status with the YouTube link.
+- 81 automated tests (14 new).
+
+**Remaining from Phase 4**: the real Google sign-in and first upload happen on your machine (tested here against a mock of the documented API). Uploads stay private until your Google Cloud project passes YouTube's audit.
 
 ## Phase 5 — Marketing
 - Platform-specific caption drafts, alternative cut-downs, community suggestions with rules summaries, posting schedule, UTM/referral links. Human posts; nothing automated.

@@ -26,8 +26,9 @@
 
 ## Technical (current build)
 
-- Phase 1 has **no login**. Run it only on your own machine; ports are bound to localhost.
-- Agents 1-8 work (discovery through Quality Control). Production runs stop honestly at SEO (`not_implemented`) until Phase 4.
+- The login is a single shared password (`DASHBOARD_PASSWORD`), off until you set it. Ports are bound to localhost; put HTTPS in front before exposing it anywhere.
+- Agents 1-9 and the publisher work. Production runs stop honestly at Organic Marketing (`not_implemented`) until Phase 5.
+- The YouTube connection and uploads were tested against a mock of Google's documented API; the first real connect and upload happen on your machine. Custom thumbnails are not uploaded: YouTube picks the Shorts frame.
 - Docker images were not built in the development sandbox (its network blocks Docker Hub and Debian mirrors); the compose file is validated and the same services were run and tested directly. First `docker compose up --build` on your machine is the remaining check.
 - Rendering is about 15-25 s of CPU per 10-second video (measured in the build sandbox, 4 cores). The look is clean motion graphics (shapes, icons, a mascot, kinetic text), not illustrated or 3D-rendered animation; the "educational 3D" style is extruded 2D.
 - Piper voices could not be downloaded in the build sandbox, so tests use a tone-per-word stand-in. The first real narration happens on your machine; listen to each personality once.

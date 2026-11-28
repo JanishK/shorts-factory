@@ -7,6 +7,6 @@ from app.db import get_db
 
 DB = Annotated[Session, Depends(get_db)]
 
-# Phase 1 is single-operator and runs on your own machine. Authentication for
-# the dashboard is on the Phase 4 list (before anything is exposed publicly).
+# Single operator. Login (when DASHBOARD_PASSWORD is set) is enforced app-wide
+# in app/api/auth.py; every action is audited under this actor.
 ACTOR = "user:owner"

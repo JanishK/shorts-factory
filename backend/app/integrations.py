@@ -52,7 +52,8 @@ INTEGRATIONS: tuple[Integration, ...] = (
                 notes="No charge, but a 10,000 unit/day quota. A search costs 100 units; an upload about 1,600.",
                 docs_url="https://developers.google.com/youtube/v3/getting-started"),
     Integration("youtube_oauth", "YouTube OAuth 2.0", "Upload to your channel and read private analytics", "free_tier", 4,
-                env_vars=("GOOGLE_OAUTH_CLIENT_ID", "GOOGLE_OAUTH_CLIENT_SECRET"), used_by=("publishing", "analytics"),
+                env_vars=("GOOGLE_OAUTH_CLIENT_ID", "GOOGLE_OAUTH_CLIENT_SECRET", "SECRET_KEY"), used_by=("publishing", "analytics"),
+                implemented=True,
                 notes="Uploads from an unaudited Google Cloud project are locked to private until the project passes YouTube's API audit.",
                 docs_url="https://developers.google.com/youtube/v3/guides/authentication"),
     Integration("youtube_analytics", "YouTube Analytics API", "Retention, engaged views, subscribers, traffic sources", "free_tier", 6,
@@ -114,6 +115,12 @@ def status(integ: Integration, settings: Settings) -> dict:
             missing_dep = "missing_binary"
         elif missing_voices(settings.piper_voices_dir):
             missing_dep = "model_missing"
+    elif integ.key == "youtube_oauth" and integ.implemented and not missing_env:
+        from app.db import SessionLocal
+        from app.youtube import connected_channel
+        with SessionLocal() as db:
+            if connected_channel(db) is None:
+                missing_dep = "not_connected"
     elif integ.key == "renderer":
         try:
             import numpy  # noqa: F401

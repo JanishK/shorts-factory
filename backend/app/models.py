@@ -11,11 +11,12 @@ pipeline_runs, so the production history of any video can be replayed.
 Status columns are plain strings (validated in code) rather than DB enums so
 that adding a status in a later phase does not need an enum migration.
 """
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 
 from sqlalchemy import (
     Boolean,
+    Date,
     DateTime,
     Float,
     ForeignKey,
@@ -418,6 +419,18 @@ class AuditLog(Base):
     entity_type: Mapped[str | None] = mapped_column(String(60))
     entity_id: Mapped[int | None] = mapped_column(Integer)
     details: Mapped[dict] = mapped_column(JSONB, default=dict)
+    created_at: Mapped[datetime] = _now_col()
+
+
+class ApiUsage(Base):
+    """Quota units spent per service per day (e.g. YouTube's 10,000/day)."""
+
+    __tablename__ = "api_usage"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    day: Mapped[date] = mapped_column(Date, index=True)
+    service: Mapped[str] = mapped_column(String(40), index=True)
+    operation: Mapped[str] = mapped_column(String(60))
+    units: Mapped[int] = mapped_column(Integer)
     created_at: Mapped[datetime] = _now_col()
 
 

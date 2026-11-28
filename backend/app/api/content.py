@@ -269,3 +269,34 @@ def video_file(video_id: int, db: DB):
 def video_cover(video_id: int, db: DB):
     v = db.get(Video, video_id)
     return FileResponse(_media_file(v.thumbnail_path if v else None), media_type="image/jpeg")
+
+
+class MetadataEdit(BaseModel):
+    chosen_title: str = Field(min_length=1, max_length=100)
+    description: str = Field(max_length=5000)
+    hashtags: list[str] = Field(default_factory=list, max_length=15)
+    keywords: list[str] = Field(default_factory=list, max_length=30)
+
+
+@router.put("/videos/{video_id}/metadata")
+def edit_metadata(video_id: int, body: MetadataEdit, db: DB):
+    """Human edit of title/description before approval. Titles still pass the clickbait checks."""
+    from app.agents.seo import clean_hashtag, clean_tag, title_problems
+    v = db.get(Video, video_id)
+    if v is None:
+        raise HTTPException(404, "Video not found")
+    if v.status in ("scheduled", "published", "uploaded"):
+        raise HTTPException(409, "Already uploaded: edit it in YouTube Studio")
+    script = db.get(Script, v.script_id) if v.script_id else None
+    probs = title_problems(body.chosen_title.strip(), numbers(script.voiceover_text) if script else set())
+    if probs:
+        raise HTTPException(422, "Title: " + "; ".join(probs))
+    v.chosen_title = body.chosen_title.strip()
+    if v.chosen_title not in (v.titles or []):
+        v.titles = [v.chosen_title, *(v.titles or [])][:4]
+    v.description = body.description
+    v.hashtags = [h for h in (clean_hashtag(x) for x in body.hashtags) if h]
+    v.keywords = [k for k in (clean_tag(x) for x in body.keywords) if k]
+    audit.record(db, ACTOR, "video.metadata_edited", "video", v.id)
+    db.commit()
+    return row(v)

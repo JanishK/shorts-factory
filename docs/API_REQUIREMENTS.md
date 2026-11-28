@@ -48,8 +48,10 @@ All credentials go in `.env` (copy `.env.example`). Restart the stack after edit
 ### YouTube OAuth (Phase 4)
 1. Same project → OAuth consent screen → External → add yourself as a test user. Scopes: `youtube.upload`, `youtube.readonly`, `yt-analytics.readonly`.
 2. Credentials → Create OAuth client ID → Web application → authorised redirect URI `http://localhost:8000/api/integrations/youtube/callback`.
-3. Put the client ID and secret in `.env`. In Phase 4 a *Connect YouTube* button on the Settings page will run the OAuth flow.
-4. To publish videos publicly through the API, submit the project for the YouTube API Services audit (form linked from the quota page). Until approved, uploads will be private and you can make them public by hand in YouTube Studio.
+3. Put the client ID and secret in `.env`, plus `SECRET_KEY` (the token is stored encrypted with it) and ideally `DASHBOARD_PASSWORD`. Restart.
+4. Settings → *YouTube channel* → **Connect YouTube**. Sign in with the account that owns the channel and allow access. You come back to Settings with the channel name shown.
+5. Each upload uses 1,600 of the 10,000 daily quota units (about 6 uploads a day); the Settings card shows today's use. Uploads go out privately with a publish time at your next free slot (*Schedule uploads*), or with the visibility you choose.
+6. To publish videos publicly through the API, submit the project for the YouTube API Services audit (form linked from the quota page). Until approved, uploads will be private and you can make them public by hand in YouTube Studio.
 
 ### Reddit (Phase 2)
 1. reddit.com/prefs/apps → *create another app* → type **script**.

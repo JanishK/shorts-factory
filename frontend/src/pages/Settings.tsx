@@ -1,16 +1,18 @@
 import { useEffect, useState } from "react";
 import { ExternalLink, Save } from "lucide-react";
-import { patch, useApi, type Integration } from "../api";
+import { api, patch, post, useApi, type Integration } from "../api";
 import { Badge, Card, ErrorBox, Loading, PageHeader } from "../components/ui";
 
 type Val = string | number | boolean | string[];
 interface Spec { key: string; default: Val; type: string; description: string; choices: string[] | null; min: number | null; max: number | null }
 interface SettingsResp { values: Record<string, Val>; schema: Spec[] }
+interface YouTubeState { configured: boolean; missing: string[]; connected: boolean; channel_name: string | null; connected_at: string | null; quota_used_today: number; quota_limit: number; redirect_uri: string }
+interface Me { auth_enabled: boolean; logged_in: boolean; secret_key_set: boolean }
 interface Budget { spent_today_usd: number; spent_month_usd: number; daily_cap_usd: number; monthly_cap_usd: number }
 
 const GROUPS: { title: string; keys: string[] }[] = [
   { title: "Production", keys: ["daily_video_target", "video_duration_seconds", "animation_style", "voice_personality", "voice_speed", "music_source", "min_quality_score"] },
-  { title: "Publishing", keys: ["auto_publish", "publishing_times", "publishing_timezone"] },
+  { title: "Publishing", keys: ["auto_publish", "schedule_uploads", "publishing_times", "publishing_timezone", "upload_visibility", "synthetic_disclosure"] },
   { title: "Automation", keys: ["autopilot_enabled", "trend_discovery_interval_hours", "max_stage_attempts"] },
   { title: "Research", keys: ["research_batch_size", "idea_backlog_size", "min_idea_score", "topic_cooldown_days", "rss_feeds", "reddit_subreddits"] },
   { title: "Budget & usage", keys: ["max_llm_calls_per_day", "max_daily_budget_usd", "max_monthly_budget_usd"] },
@@ -59,6 +61,11 @@ export default function Settings() {
             {g.title === "Publishing" && form.auto_publish === true && <p className="mt-3 text-xs text-amber-300">Auto-publish uploads videos that pass QC without your review. Keep it off until quality has been consistent.</p>}
           </Card>
         ))}
+      </div>
+
+      <div className="mt-6 grid gap-6 lg:grid-cols-2">
+        <YouTubeCard />
+        <AccessCard />
       </div>
 
       <Card title="API credentials & integrations" className="mt-6">
@@ -129,5 +136,75 @@ function Field({ spec, value, onChange }: { spec: Spec; value: Val; onChange: (v
         </div>
       )}
     </label>
+  );
+}
+
+function YouTubeCard() {
+  const yt = useApi<YouTubeState>("/integrations/youtube");
+  const [err, setErr] = useState<string | null>(null);
+  const params = new URLSearchParams(window.location.search);
+  const result = params.get("youtube");
+  const connect = async () => {
+    setErr(null);
+    try {
+      const { url } = await api<{ url: string }>("/integrations/youtube/connect");
+      window.location.href = url;
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e));
+    }
+  };
+  const disconnect = async () => {
+    await post("/integrations/youtube/disconnect");
+    yt.reload();
+  };
+  const d = yt.data;
+  return (
+    <Card title="YouTube channel" right={d ? <Badge>{d.connected ? "ready" : d.configured ? "not_connected" : "not_configured"}</Badge> : undefined}>
+      {result === "connected" && <p className="mb-3 text-sm text-emerald-300">YouTube connected.</p>}
+      {result === "error" && <p className="mb-3 text-sm text-red-300">Connecting failed: {params.get("reason")}</p>}
+      {d && !d.configured && (
+        <p className="text-sm text-zinc-400">Add {d.missing.map((m) => <code key={m} className="mr-1 text-zinc-300">{m}</code>)} to <code className="text-zinc-300">.env</code> and restart. The OAuth client's redirect URI must be <code className="text-zinc-300">{d.redirect_uri}</code>. Steps are in docs/API_REQUIREMENTS.md.</p>
+      )}
+      {d && d.configured && !d.connected && (
+        <div className="space-y-3 text-sm text-zinc-400">
+          <p>Sign in with the Google account that owns your channel. Shorts Factory asks to upload videos and read your channel and analytics; it never posts comments or changes other videos.</p>
+          <button className="btn-primary" onClick={connect}>Connect YouTube</button>
+        </div>
+      )}
+      {d && d.connected && (
+        <div className="space-y-3 text-sm">
+          <p className="text-zinc-200">Connected to <b>{d.channel_name}</b></p>
+          <div>
+            <div className="flex justify-between text-xs text-zinc-500"><span>API quota used today</span><span>{d.quota_used_today.toLocaleString()} / {d.quota_limit.toLocaleString()} units (an upload uses 1,600)</span></div>
+            <div className="mt-1 h-1.5 rounded-full bg-ink-700"><div className="h-1.5 rounded-full bg-accent-blue" style={{ width: `${Math.min(100, (100 * d.quota_used_today) / d.quota_limit)}%` }} /></div>
+          </div>
+          <p className="text-xs text-zinc-500">Until your Google Cloud project passes YouTube's API audit, uploads stay private. Make them public in YouTube Studio.</p>
+          <button className="btn-danger" onClick={disconnect}>Disconnect</button>
+        </div>
+      )}
+      {err && <p className="mt-2 text-sm text-red-300">{err}</p>}
+    </Card>
+  );
+}
+
+function AccessCard() {
+  const me = useApi<Me>("/auth/me");
+  const logout = async () => {
+    await post("/auth/logout");
+    window.location.reload();
+  };
+  if (!me.data) return null;
+  return (
+    <Card title="Dashboard access" right={<Badge tone={me.data.auth_enabled ? "green" : "amber"}>{me.data.auth_enabled ? "login on" : "login off"}</Badge>}>
+      {me.data.auth_enabled ? (
+        <div className="space-y-3 text-sm text-zinc-400">
+          <p>The dashboard asks for your password. Sessions last 7 days.</p>
+          <button className="btn-ghost" onClick={logout}>Log out</button>
+        </div>
+      ) : (
+        <p className="text-sm text-amber-200/90">Anyone who can reach this dashboard can use it. Set <code>DASHBOARD_PASSWORD</code> in <code>.env</code> to require a login, especially before connecting YouTube.</p>
+      )}
+      {!me.data.secret_key_set && <p className="mt-3 text-xs text-zinc-500"><code>SECRET_KEY</code> is not set: logins reset on restart and YouTube cannot be connected (its token is encrypted with this key).</p>}
+    </Card>
   );
 }

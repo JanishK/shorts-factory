@@ -1,9 +1,9 @@
-import { useState } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { NavLink, Route, Routes } from "react-router-dom";
 import {
   BarChart3, Bot, CalendarDays, Clapperboard, LayoutDashboard, Megaphone, Menu, Settings as SettingsIcon, TrendingUp, X,
 } from "lucide-react";
-import { useApi } from "./api";
+import { post, useApi } from "./api";
 import Dashboard from "./pages/Dashboard";
 import Trends from "./pages/Trends";
 import Studio from "./pages/Studio";
@@ -46,15 +46,57 @@ function SystemStatus() {
   );
 }
 
+interface Me { auth_enabled: boolean; logged_in: boolean }
+
+function Login({ onDone }: { onDone: () => void }) {
+  const [password, setPassword] = useState("");
+  const [err, setErr] = useState<string | null>(null);
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    setErr(null);
+    try {
+      await post("/auth/login", { password });
+      onDone();
+    } catch (x) {
+      setErr(x instanceof Error ? x.message : String(x));
+    }
+  };
+  return (
+    <div className="flex min-h-screen items-center justify-center px-4">
+      <form onSubmit={submit} className="w-full max-w-sm rounded-xl border border-ink-700 bg-ink-900 p-6">
+        <div className="mb-5 flex items-center gap-2.5">
+          <img src="/favicon.svg" className="h-8 w-8" alt="" />
+          <div className="text-base font-semibold text-white">Shorts Factory</div>
+        </div>
+        <label className="block text-sm text-zinc-400">Dashboard password
+          <input type="password" autoFocus className="input mt-1" value={password} onChange={(e) => setPassword(e.target.value)} />
+        </label>
+        {err && <p className="mt-2 text-sm text-red-300">{err}</p>}
+        <button className="btn-primary mt-4 w-full justify-center" disabled={!password}>Log in</button>
+      </form>
+    </div>
+  );
+}
+
 export default function App() {
   const [open, setOpen] = useState(false);
+  const me = useApi<Me>("/auth/me");
+  const [needLogin, setNeedLogin] = useState(false);
+  useEffect(() => {
+    const h = () => setNeedLogin(true);
+    window.addEventListener("sf:login-required", h);
+    return () => window.removeEventListener("sf:login-required", h);
+  }, []);
+  if (needLogin || (me.data && me.data.auth_enabled && !me.data.logged_in)) {
+    return <Login onDone={() => { setNeedLogin(false); me.reload(); window.location.reload(); }} />;
+  }
   const sidebar = (
     <nav className="flex h-full flex-col gap-1 p-4">
       <div className="mb-6 flex items-center gap-2.5 px-2">
         <img src="/favicon.svg" className="h-8 w-8" alt="" />
         <div>
           <div className="text-sm font-semibold text-white">Shorts Factory</div>
-          <div className="text-[11px] text-zinc-500">Phase 3 · Production</div>
+          <div className="text-[11px] text-zinc-500">Phase 4 · Publishing</div>
         </div>
       </div>
       {NAV.map(({ to, label, icon: Icon }) => (

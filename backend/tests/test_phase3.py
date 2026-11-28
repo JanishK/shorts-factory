@@ -12,6 +12,7 @@ import pytest
 
 from app.agents import animation_director as dir_mod
 from app.agents import quality_control as qc_mod
+from app.agents import seo as seo_mod
 from app.agents import voiceover as vo_mod
 from app.config import get_settings
 from app.media import audio, render, tts
@@ -27,6 +28,12 @@ DIR_REPLY = {"style": "educational_3d", "scenes": [
     {"template": "big_number", "emphasis": "days in a vacuum", "number": "10", "icon": "clock", "camera": "static", "transition": "slide_up"},
     {"template": "mascot", "emphasis": "Then: babies!", "number": "", "icon": "leaf", "camera": "drift_up", "transition": "fade"},
 ]}
+
+
+SEO_KEYS = tuple(sorted(seo_mod.SCHEMA["properties"]))
+SEO_REPLY = {"titles": ["The tiny animal that survived open space", "SHOCKING space animal!!!", "It lasted 30 days in space"],
+             "summary": "Tardigrades spent 10 days in the vacuum of space in 2007 and survived.",
+             "hashtags": ["#science", "tardigrades", "#Shorts"], "keywords": ["tardigrades", "water bears", "space biology"]}
 
 
 class ToneVoice:
@@ -55,15 +62,16 @@ def production_registry(monkeypatch, fake):
     from app.orchestrator import registry
     use_llm(monkeypatch, fake)
     monkeypatch.setattr(dir_mod, "get_client", lambda: fake)
+    monkeypatch.setattr(seo_mod, "get_client", lambda: fake)
     monkeypatch.setattr(vo_mod, "get_backend", lambda personality, speed: ToneVoice())
     for a in registry.REGISTRY.values():
-        if a.key in ("research", "strategist", "scriptwriter", "animation_director", "voiceover"):
+        if a.key in ("research", "strategist", "scriptwriter", "animation_director", "voiceover", "seo"):
             monkeypatch.setattr(a, "requires", ())
     return registry.REGISTRY
 
 
 def p3_llm(**over):
-    return fake_llm({DIR_KEYS: DIR_REPLY, **over})
+    return fake_llm({DIR_KEYS: DIR_REPLY, SEO_KEYS: SEO_REPLY, **over})
 
 
 # --------------------------------------------------------------------------- #
@@ -170,9 +178,9 @@ def test_full_production_renders_a_passing_video_then_reuses_scenes(db, media, m
     drain(db, reg)
     db.refresh(run)
     by = {e.stage: e for e in run.executions}
-    for stage in ("scriptwriter", "animation_director", "voiceover", "video_production", "quality_control"):
+    for stage in ("scriptwriter", "animation_director", "voiceover", "video_production", "quality_control", "seo"):
         assert by[stage].status == "succeeded", (stage, by[stage].status, by[stage].error)
-    assert by["seo"].status == "not_implemented" and run.status == "blocked"  # Phase 4
+    assert by["marketing"].status == "not_implemented" and run.status == "blocked"  # Phase 5
 
     video = db.get(Video, run.video_id)
     assert video.status == "qc_passed" and video.qc_score >= 85, video.qc_report

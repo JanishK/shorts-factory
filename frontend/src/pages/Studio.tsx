@@ -20,7 +20,8 @@ const CHOICES = {
   transition: ["cut", "fade", "slide_up", "pop"],
 } as const;
 interface Detail {
-  video: Video & { qc_report: QcReport; titles: string[]; description: string | null; hashtags: string[]; thumbnail_path: string | null; assets: Asset[]; voice_personality: string | null };
+  video: Video & { qc_report: QcReport; titles: string[]; description: string | null; hashtags: string[]; keywords: string[]; thumbnail_path: string | null; assets: Asset[]; voice_personality: string | null; scheduled_for: string | null };
+  publishing: { id: number; status: string; external_id: string | null; url: string | null; visibility: string; scheduled_for: string | null; published_at: string | null }[];
   topic: { title: string; source_url: string | null };
   idea: { title: string; angle: string | null };
   research: { summary: string; verified_facts: { claim: string }[]; flags: string[]; sources: { id: number; url: string; title: string | null; reliability: string }[] } | null;
@@ -149,6 +150,21 @@ function VideoDetail({ id, onChange }: { id: number; onChange: () => void }) {
         <QcCard report={video.qc_report} assets={video.assets ?? []} />
       </div>
 
+      {video.titles?.length > 0 && <MetadataCard video={video} onSaved={d.reload} />}
+      {d.data.publishing.length > 0 && (
+        <Card title="Publishing">
+          <ul className="space-y-2 text-sm">
+            {d.data.publishing.map((p) => (
+              <li key={p.id} className="flex flex-wrap items-center gap-2">
+                <Badge>{p.status}</Badge><Badge tone="zinc">{p.visibility}</Badge>
+                {p.url && <a href={p.url} target="_blank" rel="noreferrer" className="text-accent-blue hover:underline">{p.url}</a>}
+                {p.scheduled_for && <span className="text-zinc-400">goes live {new Date(p.scheduled_for).toLocaleString()}</span>}
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
+
       <Card title={storyboard ? `Storyboard · ${storyboard.animation_style.replace(/_/g, " ")}` : "Storyboard"}>
         {storyboard ? (
           <ol className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
@@ -158,6 +174,55 @@ function VideoDetail({ id, onChange }: { id: number; onChange: () => void }) {
         {editedScenes && <p className="mt-3 text-xs text-amber-300">Scene changes are saved. Press “Re-render changed scenes” to apply them; unchanged scenes are reused.</p>}
       </Card>
     </div>
+  );
+}
+
+function MetadataCard({ video, onSaved }: { video: Detail["video"]; onSaved: () => void }) {
+  const init = () => ({ chosen_title: video.chosen_title ?? video.titles[0] ?? "", description: video.description ?? "",
+    hashtags: (video.hashtags ?? []).join(" "), keywords: (video.keywords ?? []).join(", ") });
+  const [form, setForm] = useState(init);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  useEffect(() => setForm(init()), [video.chosen_title, video.description]); // eslint-disable-line react-hooks/exhaustive-deps
+  const locked = ["uploaded", "scheduled", "published"].includes(video.status);
+  const save = async () => {
+    setMsg(null);
+    try {
+      await put(`/videos/${video.id}/metadata`, { chosen_title: form.chosen_title, description: form.description,
+        hashtags: form.hashtags.split(/[\s,]+/).filter(Boolean), keywords: form.keywords.split(",").map((k) => k.trim()).filter(Boolean) });
+      setMsg({ ok: true, text: "Saved." });
+      onSaved();
+    } catch (e) {
+      setMsg({ ok: false, text: e instanceof Error ? e.message : String(e) });
+    }
+  };
+  return (
+    <Card title="Title, description and tags" right={locked ? <span className="text-xs text-zinc-500">Uploaded: edit in YouTube Studio</span> : undefined}>
+      <div className="grid gap-4 lg:grid-cols-2">
+        <div className="space-y-2">
+          <div className="text-xs font-medium uppercase tracking-wide text-zinc-500">Title</div>
+          {video.titles.map((t) => (
+            <label key={t} className="flex items-start gap-2 text-sm text-zinc-200">
+              <input type="radio" disabled={locked} checked={form.chosen_title === t} onChange={() => setForm({ ...form, chosen_title: t })} className="mt-1" />{t}
+            </label>
+          ))}
+          <input className="input" disabled={locked} maxLength={100} value={form.chosen_title} onChange={(e) => setForm({ ...form, chosen_title: e.target.value })} />
+          <div className="text-xs font-medium uppercase tracking-wide text-zinc-500">Hashtags</div>
+          <input className="input" disabled={locked} value={form.hashtags} onChange={(e) => setForm({ ...form, hashtags: e.target.value })} />
+          <div className="text-xs font-medium uppercase tracking-wide text-zinc-500">Keywords</div>
+          <input className="input" disabled={locked} value={form.keywords} onChange={(e) => setForm({ ...form, keywords: e.target.value })} />
+        </div>
+        <div>
+          <div className="mb-2 text-xs font-medium uppercase tracking-wide text-zinc-500">Description</div>
+          <textarea className="input h-56 font-mono text-xs" disabled={locked} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
+        </div>
+      </div>
+      {!locked && (
+        <div className="mt-3 flex items-center gap-3">
+          <button className="btn-primary" onClick={save}>Save metadata</button>
+          {msg && <span className={`text-sm ${msg.ok ? "text-emerald-300" : "text-red-300"}`}>{msg.text}</span>}
+        </div>
+      )}
+    </Card>
   );
 }
 

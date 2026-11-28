@@ -11,3 +11,4 @@ anthropic==2.14.0
 pillow==13.0.0
 numpy==2.5.5
 piper-tts==1.8.0
+cryptography==50.0.2
