@@ -144,11 +144,22 @@ def test_scene_render_and_cache_key(tmp_path):
     assert (info["width"], info["height"], info["vcodec"]) == (1080, 1920, "h264")
     out = subprocess.run(["ffprobe", "-v", "error", "-count_frames", "-select_streams", "v", "-show_entries",
                           "stream=nb_read_frames", "-of", "csv=p=0", str(clip)], capture_output=True, text=True)
-    assert int(out.stdout.strip()) == 30
+    assert int(out.stdout.strip()) == render.FPS
     k = render.scene_key(scene, "cinematic", words)
     assert k == render.scene_key(dict(scene), "cinematic", words)
     assert k != render.scene_key({**scene, "emphasis": "other"}, "cinematic", words)
     assert k != render.scene_key(scene, "educational_3d", words)
+
+
+@pytest.mark.parametrize("camera", ["zoom_in", "zoom_out", "drift_up"])
+def test_first_frame_rounded_before_scene_start_still_renders(camera):
+    # round(4.669 * 30) = 140 -> t = 4.6667 s, a few ms before the scene starts
+    scene = {"template": "icon", "icon": "planet", "emphasis": "Guitar solo", "camera": camera,
+             "transition": "fade", "order": 2, "start_s": 4.669, "end_s": 8.723}
+    first = render.frame_range(scene["start_s"], scene["end_s"])[0]
+    assert first / render.FPS < scene["start_s"]
+    frame = render.draw_scene_frame(scene, "motion_graphics_2d", first / render.FPS, [])
+    assert frame.size == (1080, 1920)
 
 
 def test_qc_scoring_points_to_the_right_stage():
@@ -159,7 +170,7 @@ def test_qc_scoring_points_to_the_right_stage():
     vo = Voiceover(duration_s=8.6, word_timings=words)
     scenes = [AnimationScene(order=0, start_s=0, end_s=4, direction={"emphasis": "x"}, render_status="rendered"),
               AnimationScene(order=1, start_s=4, end_s=8.6, direction={"number": "10"}, render_status="rendered")]
-    good_info = {"width": 1080, "height": 1920, "vcodec": "h264", "pix_fmt": "yuv420p", "fps": 30.0, "acodec": "aac",
+    good_info = {"width": 1080, "height": 1920, "vcodec": "h264", "pix_fmt": "yuv420p", "fps": float(render.FPS), "acodec": "aac",
                  "duration": 8.62, "v_duration": 8.6, "a_duration": 8.62, "sample_rate": 48000}
     stats = {"lufs": -14.1, "true_peak": -1.6, "silences": [], "black": []}
     facts = "Tardigrades can survive in the vacuum of space for 10 days. The experiment flew in 2007."

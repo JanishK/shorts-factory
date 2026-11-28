@@ -3,6 +3,8 @@ import threading
 from datetime import timedelta
 from decimal import Decimal
 
+import pytest
+
 from app import settings_service
 from app.models import AgentExecution, PipelineRun, VideoIdea, TrendingTopic, WorkerHeartbeat
 from app.orchestrator import engine, scheduler
@@ -104,6 +106,40 @@ def test_production_pauses_for_approval_then_publishes(db):
     drain(db, reg)
     db.refresh(run)
     assert run.status == "succeeded"
+
+
+def test_retry_after_failure_still_reaches_a_working_approval_gate(db):
+    idea = make_idea(db)
+    bad = Flaky("video_production", fail_times=1, exc=PermanentError)
+    run = engine.create_run(db, "production", video_idea_id=idea.id)
+    db.commit()
+    drain(db, fake_registry(video_production=bad))
+    db.refresh(run)
+    assert run.status == "failed" and run.executions[-1].status == "cancelled"
+
+    failed = next(e for e in run.executions if e.stage == "video_production")
+    engine.retry_stage(db, failed.id, "user:test")
+    db.commit()
+    drain(db, fake_registry(video_production=bad))
+    db.refresh(run)
+    assert run.status == "awaiting_approval" and run.executions[-1].status == "waiting"
+    engine.approve_publishing(db, run.id, "user:test")
+    db.commit()
+    drain(db, fake_registry())
+    db.refresh(run)
+    assert run.status == "succeeded"
+
+
+def test_approving_without_a_waiting_gate_is_a_clean_error(db):
+    idea = make_idea(db)
+    run = engine.create_run(db, "production", video_idea_id=idea.id)
+    db.commit()
+    drain(db, fake_registry())
+    db.refresh(run)
+    run.executions[-1].status = "cancelled"
+    db.commit()
+    with pytest.raises(engine.PipelineError):
+        engine.approve_publishing(db, run.id, "user:test")
 
 
 def test_auto_publish_skips_gate(db):

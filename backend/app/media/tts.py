@@ -22,14 +22,28 @@ import numpy as np
 SENTENCE_GAP_S = 0.14
 TAIL_S = 0.5
 
-# Each personality is a voice model, a speaker (for multi-speaker models) and a
-# base pace. Listen to them once and change speakers here if you prefer others.
+# Each personality is a Kokoro voice and pace (the default engine: far more
+# natural than Piper) plus a Piper voice, speaker and pace used as the fallback
+# when the Kokoro files are not downloaded. Change voices here if you prefer others.
 PERSONALITIES: dict[str, dict] = {
-    "curious_explainer": {"voice": "en_US-ljspeech-high", "speaker": None, "length_scale": 0.95},
-    "calm_narrator": {"voice": "en_US-ljspeech-high", "speaker": None, "length_scale": 1.08},
-    "energetic_host": {"voice": "en_US-libritts_r-medium", "speaker": 20, "length_scale": 0.88},
-    "documentary": {"voice": "en_US-libritts_r-medium", "speaker": 90, "length_scale": 1.04},
+    "curious_explainer": {"kokoro": "af_heart", "kokoro_speed": 1.0,
+                          "voice": "en_US-ljspeech-high", "speaker": None, "length_scale": 0.95},
+    "calm_narrator": {"kokoro": "af_bella", "kokoro_speed": 0.95,
+                      "voice": "en_US-ljspeech-high", "speaker": None, "length_scale": 1.08},
+    "energetic_host": {"kokoro": "am_michael", "kokoro_speed": 1.12,
+                       "voice": "en_US-libritts_r-medium", "speaker": 20, "length_scale": 0.88},
+    "documentary": {"kokoro": "bm_george", "kokoro_speed": 1.0,
+                    "voice": "en_US-libritts_r-medium", "speaker": 90, "length_scale": 1.04},
 }
+# Kokoro-82M (Apache 2.0) ONNX files from the kokoro-onnx project, kept in
+# PIPER_VOICES_DIR/kokoro. Download once: python -m app.media.download_voices
+KOKORO_SUBDIR = "kokoro"
+KOKORO_MODEL, KOKORO_VOICES = "kokoro-v1.0.int8.onnx", "voices-v1.0.bin"
+KOKORO_URLS = {
+    KOKORO_MODEL: "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/kokoro-v1.0.int8.onnx",
+    KOKORO_VOICES: "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/voices-v1.0.bin",
+}
+KOKORO_LICENSE = "Kokoro-82M (Apache 2.0)"
 # Licence of the recordings each voice was trained on. Check the voice's
 # MODEL_CARD (downloaded next to it) before monetising.
 VOICE_LICENSES = {
@@ -38,6 +52,7 @@ VOICE_LICENSES = {
 }
 # Credit lines a voice's licence asks for (added to the video description).
 VOICE_CREDITS = {"en_US-libritts_r-medium": "Voice model trained on LibriTTS-R (CC BY 4.0)"}
+VOICE_LICENSES.update({f"kokoro:{p['kokoro']}": KOKORO_LICENSE for p in PERSONALITIES.values()})
 REQUIRED_VOICES = tuple(sorted({p["voice"] for p in PERSONALITIES.values()}))
 
 
@@ -89,6 +104,54 @@ class PiperBackend:
     def weight(self, word: str) -> float:
         ph = self.voice.phonemize(word)
         return max(1.0, float(sum(len(s) for s in ph)))
+
+
+def kokoro_files(voices_dir: str) -> tuple[Path, Path]:
+    d = Path(voices_dir) / KOKORO_SUBDIR
+    return d / KOKORO_MODEL, d / KOKORO_VOICES
+
+
+def kokoro_ready(voices_dir: str) -> bool:
+    if not all(p.exists() for p in kokoro_files(voices_dir)):
+        return False
+    try:
+        import kokoro_onnx  # noqa: F401
+        return True
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def active_voice(voices_dir: str, personality: str) -> str:
+    """The voice model a personality narrates with right now: Kokoro if installed, else Piper."""
+    spec = PERSONALITIES[personality]
+    return f"kokoro:{spec['kokoro']}" if kokoro_ready(voices_dir) else spec["voice"]
+
+
+@lru_cache(maxsize=1)
+def _load_kokoro(model_path: str, voices_path: str):
+    from kokoro_onnx import Kokoro
+    return Kokoro(model_path, voices_path)
+
+
+class KokoroBackend:
+    sample_rate = 24000
+
+    def __init__(self, voices_dir: str, personality: str, speed: float = 1.0):
+        spec = PERSONALITIES[personality]
+        model, voices = kokoro_files(voices_dir)
+        self.kokoro = _load_kokoro(str(model), str(voices))
+        self.voice = spec["kokoro"]
+        self.lang = "en-gb" if self.voice.startswith("b") else "en-us"
+        self.speed = min(2.0, max(0.5, spec["kokoro_speed"] * speed))
+
+    def sentence(self, text: str) -> np.ndarray:
+        audio, sr = self.kokoro.create(text, voice=self.voice, speed=self.speed, lang=self.lang)
+        self.sample_rate = sr
+        return np.asarray(audio, np.float32)
+
+    def weight(self, word: str) -> float:
+        # Spoken length tracks letters closely enough for 2-3 word caption groups.
+        return max(1.0, float(len(re.sub(r"[^A-Za-z0-9]", "", word))))
 
 
 def split_sentences(text: str) -> list[str]:
@@ -158,6 +221,6 @@ def read_wav(path: Path) -> tuple[np.ndarray, int]:
     return data, sr
 
 
-def cache_key(text: str, personality: str, speed: float) -> str:
+def cache_key(text: str, personality: str, speed: float, voice: str | None = None) -> str:
     spec = PERSONALITIES[personality]
-    return hashlib.sha256(json.dumps([text, spec, round(speed, 2)], sort_keys=True).encode()).hexdigest()[:24]
+    return hashlib.sha256(json.dumps([text, spec, round(speed, 2), voice], sort_keys=True).encode()).hexdigest()[:24]

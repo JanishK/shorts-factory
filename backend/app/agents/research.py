@@ -17,6 +17,11 @@ from app.sources import wikipedia
 from app.sources.common import domain, http_get, strip_html, tokens
 
 MIN_DOMAINS = 2
+# A plain statement from one trusted site also counts as verified (decided 2026-11-28 so a
+# story has enough facts for a 30-second script). Hedged claims still need two sites.
+TRUSTED_SINGLE = ("high", "medium")
+HEDGED = re.compile(r"\b(could|may|might|possibly|perhaps|reportedly|allegedly|claims?|believed|thought to|"
+                    r"suggests?|likely|some (?:researchers|scientists|experts))\b", re.I)
 SUPPORT_THRESHOLD = 0.6
 HIGH = ("nasa.gov", "nih.gov", "noaa.gov", "nature.com", "science.org", "si.edu", "smithsonianmag.com", "britannica.com")
 MEDIUM = ("wikipedia.org", "bbc.co.uk", "bbc.com", "reuters.com", "apnews.com", "sciencedaily.com", "phys.org",
@@ -120,7 +125,7 @@ def gather_sources(topic: TrendingTopic, ctx: StageContext, max_sources: int = 4
 
 class ResearchAgent(BaseAgent):
     key, name, phase = "research", "Research & Fact-Checking", 2
-    description = "Gathers multiple sources per topic, extracts claims, verifies each against 2+ independent sources outside the model, and flags uncertainty."
+    description = "Gathers multiple sources per topic, extracts claims, verifies each outside the model against 2+ independent sources, or one trusted source for plain statements, and flags uncertainty."
     requires, uses_llm, implemented = ("llm",), True, True
 
     def run(self, ctx: StageContext) -> StageResult:
@@ -139,7 +144,7 @@ class ResearchAgent(BaseAgent):
                 rec, c = self._research(ctx, llm, topic)
                 cost += c
                 if rec is None:
-                    skipped.append({"topic_id": tid, "reason": "fewer than 2 independent sources"})
+                    skipped.append({"topic_id": tid, "reason": "not enough independent or trusted sources"})
                     topic.research_status = "failed"
                 else:
                     records.append(rec.id)
@@ -157,8 +162,10 @@ class ResearchAgent(BaseAgent):
     def _research(self, ctx: StageContext, llm, topic: TrendingTopic):
         srcs = gather_sources(topic, ctx)
         domains = {domain(s["url"]) for s in srcs}
-        if len(srcs) < 2 or len(domains) < 2:
-            ctx.log("warn", f"'{topic.title}': {len(srcs)} source(s) from {len(domains)} site(s); need 2 independent sites, skipped")
+        has_trusted = any(reliability(s["url"]) in TRUSTED_SINGLE for s in srcs)
+        if not srcs or (len(domains) < 2 and not has_trusted):
+            ctx.log("warn", f"'{topic.title}': {len(srcs)} source(s) from {len(domains)} site(s); "
+                            "need 2 independent sites or 1 trusted site, skipped")
             return None, 0
         numbered = "\n\n".join(f"[{i + 1}] {s['title']} ({domain(s['url'])})\n{s['text'][:3500]}" for i, s in enumerate(srcs))
         prompt = (f"Topic: {topic.title}\n\nSources:\n{numbered}\n\n"
@@ -174,7 +181,13 @@ class ResearchAgent(BaseAgent):
             backing = [i for i, s in enumerate(srcs) if supported_by(claim, s["text"])]
             backing_domains = {domain(srcs[i]["url"]) for i in backing}
             entry = {"claim": claim, "source_indexes": backing}
-            (verified if len(backing_domains) >= MIN_DOMAINS else speculative).append(entry)
+            trusted = [i for i in backing if reliability(srcs[i]["url"]) in TRUSTED_SINGLE]
+            if len(backing_domains) >= MIN_DOMAINS:
+                verified.append(entry)
+            elif trusted and not HEDGED.search(claim):
+                verified.append({**entry, "single_source": domain(srcs[trusted[0]]["url"])})
+            else:
+                speculative.append(entry)
 
         flags = []
         if SENSITIVE.search(topic.title + " " + res.data["summary"]):

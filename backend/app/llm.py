@@ -208,6 +208,29 @@ def get_client(settings: Settings | None = None) -> LLMClient:
     return ClaudeClient(s) if s.llm_provider == "claude" else OllamaClient(s)
 
 
+def claude_for_agent(agent_key: str, db: Session, values: dict, settings: Settings | None = None) -> tuple[bool, str]:
+    """Whether a CLAUDE_AGENTS agent may use Claude for this run, and why not if it may not.
+    The budget caps in Settings are checked here because the engine's own check only
+    covers stages whose default provider is paid."""
+    s = settings or get_settings()
+    if agent_key not in {a.strip() for a in s.claude_agents.split(",") if a.strip()}:
+        return False, "not configured for Claude"
+    if not s.anthropic_api_key:
+        return False, "no ANTHROPIC_API_KEY"
+    from app.orchestrator.engine import spend_this_month, spend_today  # lazy: engine imports agents
+    if spend_today(db) >= Decimal(str(values["max_daily_budget_usd"])):
+        return False, "daily API budget reached"
+    if spend_this_month(db) >= Decimal(str(values["max_monthly_budget_usd"])):
+        return False, "monthly API budget reached"
+    return True, ""
+
+
+def client_for_agent(agent_key: str, db: Session, values: dict, settings: Settings | None = None) -> LLMClient:
+    s = settings or get_settings()
+    ok, _ = claude_for_agent(agent_key, db, values, s)
+    return ClaudeClient(s) if ok else get_client(s)
+
+
 # --------------------------------------------------------------------------- #
 # Health probe for the integrations page (cached for 30 s)
 # --------------------------------------------------------------------------- #

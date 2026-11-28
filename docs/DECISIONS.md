@@ -50,3 +50,15 @@ The scheduler halves the day's production when most recent runs failed and pause
 
 ## D15. Upload privately with a publish time
 YouTube's own scheduler (`status.publishAt` on a private upload) publishes at the slot, so nothing on your machine has to be running at that moment and a failed upload is noticed hours before the slot rather than at it.
+
+## D18. Kokoro is the default narrator, Piper the fallback
+Janish found the Piper voices robotic. Kokoro-82M (Apache 2.0) through `kokoro-onnx` sounds much closer to a human narrator, runs on a laptop CPU (about 3 s per narration) and needs about 115 MB. Each personality maps to a Kokoro voice; if the Kokoro files are missing the Voiceover agent uses Piper as before.
+
+## D19. 60 fps, eased camera on the content layer, scene fade-outs
+Requested 28 Nov 2026 for smoother animation. The camera move now applies only to the content layer (the background no longer jumps between scenes), uses smoothstep easing, and content fades out over the last 0.3 s of a scene. 60 fps roughly doubles render time, which is still a couple of minutes for a 30-second Short.
+
+## D20. One trusted source can verify a plain statement
+Chosen by Janish on 28 Nov 2026. Requiring two independent sites left most stories with one fact, too little for a 30-second script. A claim now also counts as verified when one high or medium reliability site (Wikipedia, Britannica, NASA, .gov, .edu and similar) states it, unless the claim is hedged ("could", "reportedly", "some researchers"...), which still needs two sites. Such facts carry `single_source` in the research record.
+
+## D21. Claude writes scripts; the local model stays the fallback
+Chosen by Janish on 28 Nov 2026 after the local 7B model kept writing scripts of about 50 words (about 21 s) for 30-second videos. `CLAUDE_AGENTS=scriptwriter` sends only script writing to Claude, within the daily and monthly caps in Settings ($0.50 / $5 configured); with no key, a spent budget or any Claude error the Scriptwriter uses the local model.

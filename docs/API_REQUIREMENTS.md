@@ -23,7 +23,8 @@ All credentials go in `.env` (copy `.env.example`). Restart the stack after edit
 | Google Trends (optional) | Free tier (limited alpha) | 2 | — | trend discovery | Official API requires applying for access; unofficial scrapers are **not** used |
 | TikTok Creative Center | — | — | — | — | No public API. Shown as unavailable; not scraped |
 | Instagram trends | — | — | — | — | Graph API has no trends endpoint. Not used |
-| Piper TTS | Free | 3 | `PIPER_VOICES_DIR` | voiceover | Python package; voices downloaded once. Check each voice's training-data licence |
+| Kokoro TTS (default narrator) | Free | 3 | `PIPER_VOICES_DIR` | voiceover | `kokoro-onnx` package; model files (~115 MB) downloaded once. Apache 2.0 |
+| Piper TTS (fallback) | Free | 3 | `PIPER_VOICES_DIR` | voiceover | Python package; voices downloaded once. Check each voice's training-data licence |
 | FFmpeg | Free | 3 | `FFMPEG_BINARY` | production, QC | — |
 | Built-in renderer | Free | 3 | — | production | Pillow + FFmpeg; no browser, no licence terms |
 | Whisper (local) | Free | — | — | not used | Not needed: captions come from the script with timings from the synthesis (saves compute) |
@@ -39,6 +40,7 @@ All credentials go in `.env` (copy `.env.example`). Restart the stack after edit
 1. Create an API key at console.anthropic.com → API Keys, and add a payment method.
 2. Set `LLM_PROVIDER=claude` and `ANTHROPIC_API_KEY=...` in `.env`. `CLAUDE_MODEL` defaults to `claude-opus-5-5`; see [COSTS.md](COSTS.md) for cheaper options.
 3. Raise the daily and monthly budget in Settings (they default to $0, which blocks every paid call).
+4. To use Claude for some agents only, keep `LLM_PROVIDER=ollama` and list them in `CLAUDE_AGENTS`, e.g. `CLAUDE_AGENTS=scriptwriter`. Those agents use the local model whenever there is no key, the budget is spent, or a Claude call fails.
 
 ### YouTube Data API key (Phase 2)
 1. console.cloud.google.com → create a project (e.g. "shorts-factory").

@@ -326,7 +326,8 @@ FACTS = "- Tardigrades can survive in the vacuum of space for 10 days.\n- The ex
 
 
 def test_script_rules():
-    assert script_mod.word_limits(8) == (10, 25)
+    assert script_mod.word_limits(8) == (14, 25)
+    assert script_mod.word_limits(30) == (51, 80)
     assert script_mod.check(GOOD_SCRIPT, FACTS, 8) == []
     assert any("too long" in p for p in script_mod.check(LONG_SCRIPT, FACTS, 8))
     bad = {**GOOD_SCRIPT, "hook": "Did you know this animal survived open space?", "body": "It lasted 12 days up there."}
@@ -364,6 +365,41 @@ def test_production_writes_script_then_waits_for_model(db, monkeypatch):
     assert len(script.scene_breakdown) == 3 and script.scene_breakdown[-1]["end_s"] == pytest.approx(9.2, abs=0.05)
     video = db.get(Video, run.video_id)
     assert video.status == "draft" and video.script_id == script.id
+
+
+def test_claude_script_failure_falls_back_to_local_model(db, monkeypatch):
+    class BrokenClaude:
+        model = "claude-test"
+
+        def __init__(self, *_):
+            pass
+
+        def json(self, *a, **k):
+            raise script_mod.PermanentError("Claude API error 401: invalid x-api-key")
+
+    use_llm(monkeypatch, fake_llm())
+    monkeypatch.setattr(script_mod, "claude_for_agent", lambda *a, **k: (True, ""))
+    monkeypatch.setattr(script_mod, "ClaudeClient", BrokenClaude)
+    idea = make_idea(db)
+    run = engine.create_run(db, "production", video_idea_id=idea.id)
+    db.commit()
+    drain(db, ready_registry(monkeypatch))
+    db.refresh(run)
+    assert run.executions[0].status == "succeeded", run.executions[0].error
+    assert db.query(Script).count() == 1
+
+
+def test_claude_for_agent_respects_key_and_budget(db):
+    from app import llm, settings_service
+    from app.config import Settings
+    values = settings_service.get_all(db)
+    s = Settings(claude_agents="scriptwriter", anthropic_api_key="")
+    assert llm.claude_for_agent("scriptwriter", db, values, s) == (False, "no ANTHROPIC_API_KEY")
+    s = Settings(claude_agents="scriptwriter", anthropic_api_key="test")
+    assert llm.claude_for_agent("scriptwriter", db, values, s)[1] == "daily API budget reached"  # caps default to $0
+    assert llm.claude_for_agent("research", db, values, s) == (False, "not configured for Claude")
+    values = {**values, "max_daily_budget_usd": 1.0, "max_monthly_budget_usd": 5.0}
+    assert llm.claude_for_agent("scriptwriter", db, values, s) == (True, "")
 
 
 def test_script_retry_with_feedback_then_success(db, monkeypatch):

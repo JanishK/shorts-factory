@@ -6,21 +6,23 @@ problems listed. If the story cannot fit the duration, the idea is flagged
 for a longer format instead of being compressed into something misleading.
 
 Rules (for the configured duration D seconds, at ~2.5 words/second):
-  * word count between max(8, 1.2*D) and 2.5*D + 5   (8 s -> 10-25 words)
+  * word count between max(8, 1.7*D) and 2.5*D + 5   (8 s -> 14-25 words, 30 s -> 51-80)
   * hook (first sentence) of at most 12 words
   * no stock AI/YouTube filler phrases
   * every number in the script appears in a verified fact
-  * 2-4 scenes
+  * 2-4 scenes up to 15 s, 3-5 up to 40 s, 4-6 beyond; a short script gets one lengthening pass
 """
 from __future__ import annotations
 
+import json
 import re
 
 from sqlalchemy import select
 
-from app.llm import get_client
+from app.config import get_settings
+from app.llm import ClaudeClient, claude_for_agent, get_client
 from app.models import ResearchRecord, Script, Video, VideoIdea
-from app.orchestrator.base import BaseAgent, PermanentError, StageContext, StageResult
+from app.orchestrator.base import BaseAgent, PermanentError, StageContext, StageResult, TransientError
 from app.agents.research import numbers
 
 WORDS_PER_SECOND = 2.5
@@ -40,11 +42,16 @@ CANDIDATE = {"type": "object", "properties": {
     "hook": {"type": "string"}, "body": {"type": "string"}, "payoff": {"type": "string"},
     "alt_hook": {"type": "string"}, "scenes": {"type": "array", "items": SCENE}},
     "required": ["hook", "body", "payoff", "alt_hook", "scenes"]}
-SCHEMA = {"type": "object", "properties": {"candidates": {"type": "array", "items": CANDIDATE}}, "required": ["candidates"]}
+SCHEMA = {"type": "object", "properties": {"candidates": {"type": "array", "items": CANDIDATE, "minItems": 1}},
+          "required": ["candidates"]}
 
 
 def word_limits(duration_s: int) -> tuple[int, int]:
-    return max(8, round(1.2 * duration_s)), round(WORDS_PER_SECOND * duration_s + 5)
+    return max(8, round(1.7 * duration_s)), round(WORDS_PER_SECOND * duration_s + 5)
+
+
+def scene_limits(duration_s: int) -> tuple[int, int]:
+    return (2, 4) if duration_s <= 15 else (3, 5) if duration_s <= 40 else (4, 6)
 
 
 def check(c: dict, facts_text: str, duration_s: int) -> list[str]:
@@ -64,8 +71,9 @@ def check(c: dict, facts_text: str, duration_s: int) -> list[str]:
     unsupported = numbers(text) - numbers(facts_text)
     if unsupported:
         problems.append(f"numbers not in verified facts: {', '.join(sorted(unsupported))}")
-    if not 2 <= len(c["scenes"]) <= 4:
-        problems.append(f"{len(c['scenes'])} scenes (need 2-4)")
+    s_lo, s_hi = scene_limits(duration_s)
+    if not s_lo <= len(c["scenes"]) <= s_hi:
+        problems.append(f"{len(c['scenes'])} scenes (need {s_lo}-{s_hi})")
     return problems
 
 
@@ -85,18 +93,49 @@ class ScriptwriterAgent(BaseAgent):
         duration = ctx.settings["video_duration_seconds"]
         lo, hi = word_limits(duration)
         facts = "\n".join(f"- {f['claim']}" for f in rec.verified_facts)
+        # Small local models undershoot a word range and borrow years from memory, so
+        # give them a concrete target and the exact numbers they may use.
+        target = round(lo + 0.7 * (hi - lo))
+        allowed = sorted(numbers(facts))
+        scenes_n = "{}-{}".format(*scene_limits(duration))
         base_prompt = (
             f"Video idea: {idea.title}\nAngle: {idea.angle}\nVerified facts:\n{facts}\n\n"
-            f"Write 3 different candidate scripts for a {duration}-second Short ({lo}-{hi} spoken words in total).\n"
-            "Structure: hook (one short sentence that grabs attention immediately), body (the key fact), "
-            "payoff (a memorable final line). Also give an alternative hook, and 2-4 scenes that split the "
-            "narration with a one-line description of what the animation shows.")
+            f"Write 2 different candidate scripts for a {duration}-second Short. Each script must be about "
+            f"{target} spoken words in total (never fewer than {lo}, never more than {hi}); count them.\n"
+            "Structure: hook (one short sentence that grabs attention immediately), body "
+            f"({'1-2' if duration <= 15 else '3-5'} sentences telling the story with the key facts), "
+            "payoff (a memorable final line). Also give an alternative hook, and "
+            f"{scenes_n} scenes that split the narration with a one-line description of what the animation shows.\n"
+            + (f"The only numbers or years you may write are: {', '.join(allowed)}. " if allowed else
+               "Do not write any numbers or years. ")
+            + "Any other number or year gets the script rejected.")
         if ctx.run.context.get("rework_reason"):
             base_prompt += f"\n\nPrevious attempt was rejected: {ctx.run.context['rework_reason']}"
 
-        llm = get_client()
+        # Claude writes scripts when CLAUDE_AGENTS includes "scriptwriter", a key is set
+        # and the budget allows; any Claude failure falls back to the local model.
+        use_claude, why = claude_for_agent("scriptwriter", db, ctx.settings)
+        client = ClaudeClient(get_settings()) if use_claude else get_client()
+        if use_claude:
+            ctx.log("info", f"writing with Claude ({client.model})")
+        elif why != "not configured for Claude":
+            ctx.log("info", f"writing with the local model: {why}")
+
+        class _Fallback:  # same .json() interface, switches to the local model once on a Claude error
+            def json(self_, db_, system, prompt_, schema, **kw):
+                nonlocal client, use_claude
+                try:
+                    return client.json(db_, system, prompt_, schema, **kw)
+                except (TransientError, PermanentError) as e:
+                    if not use_claude:
+                        raise
+                    ctx.log("warn", f"Claude failed ({e}); using the local model instead")
+                    client, use_claude = get_client(), False
+                    return client.json(db_, system, prompt_, schema, **kw)
+
+        llm = _Fallback()
         cost, prompt, problems_seen = 0, base_prompt, []
-        for attempt in range(2):
+        for attempt in range(3):
             res = llm.json(db, SYSTEM, prompt, SCHEMA, use_cache=attempt == 0 and not ctx.run.context.get("rework_reason"))
             cost += res.cost_usd
             scored = [(check(c, facts, duration), c) for c in res.data["candidates"]]
@@ -105,8 +144,9 @@ class ScriptwriterAgent(BaseAgent):
             passing = [c for p, c in scored if not p]
             if passing:
                 best = min(passing, key=lambda c: len(c["hook"].split()))
-                return self._save(ctx, idea, best, duration, cost)
-            problems_seen = [p for p, _ in scored]
+                best, extra = self._expand(ctx, llm, best, facts, duration, target)
+                return self._save(ctx, idea, best, duration, cost + extra)
+            problems_seen = [p for p, _ in scored] or [["the reply contained no candidate scripts"]]
             listed = "\n".join(f"- candidate {i + 1}: {'; '.join(p)}" for i, p in enumerate(problems_seen))
             prompt = base_prompt + f"\n\nThe previous candidates broke these rules:\n{listed}\nFix them."
 
@@ -120,6 +160,31 @@ class ScriptwriterAgent(BaseAgent):
             raise PermanentError(f"The story does not fit {duration} seconds; idea flagged for a longer format")
         raise PermanentError("No candidate passed the script rules after a retry: " +
                              " | ".join("; ".join(p) for p in problems_seen))
+
+    def _expand(self, ctx: StageContext, llm, c: dict, facts: str, duration: int, target: int):
+        """Small local models stop near the minimum length. If the chosen script is well
+        short of the target, ask once for a longer version built only from the facts; keep
+        it only if it still passes every rule and is longer."""
+        words = len(" ".join(c[k] for k in ("hook", "body", "payoff")).split())
+        if words >= 0.9 * target:
+            return c, 0
+        prompt = (f"Verified facts:\n{facts}\n\nThis {duration}-second Short script has {words} spoken words; it needs "
+                  f"about {target}. Rewrite it to about {target} words by adding 2-3 sentences to the body that use "
+                  "facts from the list it does not use yet. Keep the hook and the payoff. Use only numbers from the "
+                  f"facts.\n\nScript:\n{json.dumps(c)}")
+        try:
+            res = llm.json(ctx.db, SYSTEM, prompt, SCHEMA)
+        except Exception as e:  # noqa: BLE001 - the original script is still good
+            ctx.log("warn", f"could not lengthen the script: {e}")
+            return c, 0
+        longer = [x for x in res.data["candidates"] if not check(x, facts, duration)]
+        longer = [x for x in longer if len(" ".join(x[k] for k in ("hook", "body", "payoff")).split()) > words]
+        if not longer:
+            ctx.log("info", f"kept the {words}-word script (the longer version broke a rule)")
+            return c, res.cost_usd
+        best = max(longer, key=lambda x: len(" ".join(x[k] for k in ("hook", "body", "payoff")).split()))
+        ctx.log("info", f"lengthened the script from {words} words")
+        return best, res.cost_usd
 
     def _save(self, ctx: StageContext, idea: VideoIdea, c: dict, duration: int, cost) -> StageResult:
         db = ctx.db

@@ -11,12 +11,12 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import httpx
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from app import security
 from app.config import get_settings
-from app.models import ApiUsage, Channel, User
+from app.models import ApiUsage, Channel, User, VideoAnalytics
 from app.orchestrator.base import BudgetExceeded, PermanentError, TransientError
 
 AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
@@ -130,6 +130,9 @@ def disconnect(db: Session) -> None:
     except Exception:  # noqa: BLE001 - clearing locally matters more than the revoke call
         pass
     ch.oauth_token_encrypted, ch.oauth_connected_at = None, None
+    # YouTube API Services policy: data obtained through the API must be deleted when
+    # the user revokes access. Analytics rows are the only YouTube API data we keep.
+    db.execute(delete(VideoAnalytics))
     db.flush()
 
 

@@ -43,6 +43,9 @@ class Settings(BaseSettings):
     ollama_model: str = "qwen2.5:7b"
     anthropic_api_key: str = ""
     claude_model: str = "claude-opus-5-5"
+    # Agents that use Claude even while LLM_PROVIDER=ollama, e.g. "scriptwriter".
+    # They fall back to the local model when there is no key or the budget is spent.
+    claude_agents: str = ""
 
     # YouTube (OAuth client for uploads + analytics; API key for public data)
     youtube_api_key: str = ""

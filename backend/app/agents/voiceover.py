@@ -20,8 +20,16 @@ from app.orchestrator.base import BaseAgent, PermanentError, StageContext, Stage
 
 
 def get_backend(personality: str, speed: float) -> tts.Backend:
-    """Overridden in tests; returns the Piper backend in production."""
-    return tts.PiperBackend(get_settings().piper_voices_dir, personality, speed)
+    """Overridden in tests; Kokoro when its files are present, otherwise Piper."""
+    voices_dir = get_settings().piper_voices_dir
+    if tts.kokoro_ready(voices_dir):
+        return tts.KokoroBackend(voices_dir, personality, speed)
+    return tts.PiperBackend(voices_dir, personality, speed)
+
+
+def active_voice(personality: str) -> str:
+    """Overridden in tests together with get_backend."""
+    return tts.active_voice(get_settings().piper_voices_dir, personality)
 
 
 def retime(scenes, words: list[dict], total: float) -> list[tuple[float, float]]:
@@ -39,7 +47,7 @@ def retime(scenes, words: list[dict], total: float) -> list[tuple[float, float]]
 
 class VoiceoverAgent(BaseAgent):
     key, name, phase = "voiceover", "Voiceover", 3
-    description = "Narrates the script locally with Piper in the chosen voice and speed, records word timings for captions and re-times the scenes to the audio."
+    description = "Narrates the script locally with Kokoro (Piper as fallback) in the chosen voice and speed, records word timings for captions and re-times the scenes to the audio."
     requires, implemented = ("piper",), True
 
     def run(self, ctx: StageContext) -> StageResult:
@@ -54,10 +62,10 @@ class VoiceoverAgent(BaseAgent):
         if personality not in tts.PERSONALITIES:
             raise PermanentError(f"Unknown voice personality {personality}")
         speed = float(ctx.settings["voice_speed"])
-        spec = tts.PERSONALITIES[personality]
+        voice_model = active_voice(personality)
         media = Path(get_settings().media_root)
 
-        key = tts.cache_key(script.voiceover_text, personality, speed)
+        key = tts.cache_key(script.voiceover_text, personality, speed, voice_model)
         cached_wav, cached_meta = media / "cache" / "voice" / f"{key}.wav", media / "cache" / "voice" / f"{key}.json"
         out = media / "videos" / str(video.id) / "voice.wav"
         out.parent.mkdir(parents=True, exist_ok=True)
@@ -81,10 +89,10 @@ class VoiceoverAgent(BaseAgent):
 
         for scene, (a, b) in zip(sb.scenes, retime(sb.scenes, narration.words, narration.duration_s)):
             scene.start_s, scene.end_s, scene.render_status = a, b, "pending"
-        vo = Voiceover(script_id=script.id, voice_personality=personality, voice_model=spec["voice"], speed=speed,
+        vo = Voiceover(script_id=script.id, voice_personality=personality, voice_model=voice_model, speed=speed,
                        file_path=str(out), duration_s=narration.duration_s, word_timings=narration.words, status="ready")
         db.add(vo)
         db.flush()
         video.voiceover_id, video.voice_personality, video.duration_s = vo.id, personality, narration.duration_s
-        ctx.log("info", f"narration {narration.duration_s:.1f}s, {len(narration.words)} words, voice {spec['voice']}")
+        ctx.log("info", f"narration {narration.duration_s:.1f}s, {len(narration.words)} words, voice {voice_model}")
         return StageResult(output={"voiceover_id": vo.id, "duration_s": narration.duration_s})
