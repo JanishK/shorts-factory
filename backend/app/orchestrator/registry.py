@@ -9,9 +9,11 @@ Each later phase replaces a class body with real logic and sets
 `implemented = True`.
 """
 from app.agents.animation_director import AnimationDirectorAgent
+from app.agents.publisher import Publisher
 from app.agents.quality_control import QualityControlAgent
 from app.agents.research import ResearchAgent
 from app.agents.scriptwriter import ScriptwriterAgent
+from app.agents.seo import SeoAgent
 from app.agents.strategist import StrategistAgent
 from app.agents.trend_discovery import TrendDiscoveryAgent
 from app.agents.video_production import VideoProductionAgent
@@ -19,23 +21,10 @@ from app.agents.voiceover import VoiceoverAgent
 from app.orchestrator.base import BaseAgent
 
 
-class SeoAgent(BaseAgent):
-    key, name, phase = "seo", "SEO & Metadata", 4
-    description = "Writes three accurate titles, a description, hashtags, keywords and a cover frame, with no clickbait or keyword stuffing."
-    requires, uses_llm = ("llm",), True
-
-
 class MarketingAgent(BaseAgent):
     key, name, phase = "marketing", "Organic Marketing", 5
     description = "Drafts platform-specific captions, finds relevant communities and proposes a posting schedule. Never posts or engages automatically."
     requires, uses_llm = ("llm",), True
-
-
-class Publisher(BaseAgent):
-    key, name, phase = "publishing", "YouTube Publisher", 4
-    description = "Uploads approved videos through the official YouTube Data API with OAuth, respecting quota."
-    is_agent = False
-    requires = ("youtube_oauth",)
 
 
 class AnalyticsAgent(BaseAgent):

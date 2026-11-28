@@ -25,6 +25,13 @@ class Settings(BaseSettings):
     http_user_agent: str = "ShortsFactory/0.2 (personal research tool)"
     http_timeout_seconds: float = 20.0
 
+    # Dashboard access. Set DASHBOARD_PASSWORD to require a login. SECRET_KEY signs
+    # sessions and encrypts the stored YouTube token; generate one with
+    # python -c "import secrets; print(secrets.token_urlsafe(32))"
+    dashboard_password: str = ""
+    secret_key: str = ""
+    dashboard_url: str = "http://localhost:8080"
+
     # Worker
     worker_poll_seconds: float = 2.0
     worker_heartbeat_timeout_seconds: int = 30

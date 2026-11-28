@@ -38,3 +38,9 @@ Captions are the script itself, and the narration is synthesised from the same t
 
 ## D13. Production keeps going at the daily model cap
 The Animation Director has a rule-based plan (icon from keywords, counting number when the narration has one, mascot for the payoff). When the daily model-call cap is reached it uses that plan instead of blocking, so a video already in production can finish without extra model calls.
+
+## D14. One shared password, signed cookies, no user accounts
+The system has one operator. A password in `.env` plus an HMAC-signed session cookie protects every route without a user table, password resets or a session store. It stays off until set so a fresh install works immediately; Settings warns while it is off. Multi-user accounts can replace it later behind the same `require_user` dependency.
+
+## D15. Upload privately with a publish time
+YouTube's own scheduler (`status.publishAt` on a private upload) publishes at the slot, so nothing on your machine has to be running at that moment and a failed upload is noticed hours before the slot rather than at it.

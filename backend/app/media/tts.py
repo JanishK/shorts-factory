@@ -36,6 +36,8 @@ VOICE_LICENSES = {
     "en_US-ljspeech-high": "Trained on LJ Speech (public domain)",
     "en_US-libritts_r-medium": "Trained on LibriTTS-R (CC BY 4.0: credit 'LibriTTS-R' in the description)",
 }
+# Credit lines a voice's licence asks for (added to the video description).
+VOICE_CREDITS = {"en_US-libritts_r-medium": "Voice model trained on LibriTTS-R (CC BY 4.0)"}
 REQUIRED_VOICES = tuple(sorted({p["voice"] for p in PERSONALITIES.values()}))
 
 

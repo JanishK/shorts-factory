@@ -4,7 +4,7 @@ An autonomous, multi-agent production system for original animated YouTube Short
 
 **Cost setup: Tier 1, completely free/local** (Ollama, Piper, FFmpeg and a built-in renderer on your machine; paid APIs off, budget caps $0). Upgrade later is configuration only; see [docs/COSTS.md](docs/COSTS.md).
 
-**Status: Phase 3 (production) complete.** From trend to finished video: Trend Discovery, Research & Fact-Checking, the Strategist, the Scriptwriter, the Animation Director, Voiceover, Video Production and Quality Control all run free on your machine. SEO, publishing, marketing and analytics arrive in Phases 4-6; until then each one reports *not built yet* rather than pretending to work. See [docs/ROADMAP.md](docs/ROADMAP.md).
+**Status: Phase 4 (publishing) complete.** From trend to your channel: discovery, research, scoring, script, storyboard, voice, render, quality control, SEO metadata and approval-gated YouTube upload at your publish slots, all free on your machine. Marketing drafts and analytics arrive in Phases 5-6; until then each one reports *not built yet* rather than pretending to work. See [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Documentation
 
@@ -66,7 +66,7 @@ DATABASE_URL=postgresql+psycopg://<user>@localhost:5432/shorts_test pytest
 cd ../frontend && npm run build        # type-check + production build
 ```
 
-67 tests cover the Phase 3 production line (a full render through QC with real FFmpeg, scene caching, per-scene re-render, QC rework limits, rule-based fallback), the Phase 2 agents (source merging, fact verification outside the model, scoring, script rules, caching and usage caps) and the orchestration engine (success path, approval gate, auto-publish, retries with back-off, retry exhaustion, permanent errors, unexpected exceptions, honest blocking, missing integrations, manual retry, disabled agents, QC rework limit, budget cap, cancellation, concurrent workers, stale-worker recovery, autopilot) and the API. See [docs/LOW_USAGE.md](docs/LOW_USAGE.md) for how ongoing production keeps usage low.
+81 tests cover login and token encryption, the YouTube connect and upload flow (against a mock of Google's API), SEO rules, the approval gate, the Phase 3 production line (a full render through QC with real FFmpeg, scene caching, per-scene re-render, QC rework limits, rule-based fallback), the Phase 2 agents (source merging, fact verification outside the model, scoring, script rules, caching and usage caps) and the orchestration engine (success path, approval gate, auto-publish, retries with back-off, retry exhaustion, permanent errors, unexpected exceptions, honest blocking, missing integrations, manual retry, disabled agents, QC rework limit, budget cap, cancellation, concurrent workers, stale-worker recovery, autopilot) and the API. See [docs/LOW_USAGE.md](docs/LOW_USAGE.md) for how ongoing production keeps usage low.
 
 ## Safety rules built in
 

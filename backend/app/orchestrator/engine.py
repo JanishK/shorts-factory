@@ -31,7 +31,7 @@ from sqlalchemy.orm import Session
 from app import audit, settings_service
 from app.config import get_settings
 from app.integrations import INTEGRATIONS, resolve, status as integration_status
-from app.models import Agent, AgentExecution, ExecutionLog, PipelineRun
+from app.models import Agent, AgentExecution, ExecutionLog, PipelineRun, Video
 from app.orchestrator.base import (
     BaseAgent,
     BudgetExceeded,
@@ -83,13 +83,19 @@ def create_run(db: Session, kind: str, trigger: str = "manual", video_idea_id: i
                       context={"outputs": {}, **(context or {})})
     db.add(run)
     db.flush()
+    # Starting directly at the approval gate never skips the human approval.
+    gated = stages[first] in APPROVAL_GATED_STAGES and not settings_service.get(db, "auto_publish")
     for i, stage in enumerate(stages):
-        status = "skipped" if i < first else ("pending" if i == first else "waiting")
+        status = "skipped" if i < first else ("pending" if i == first and not gated else "waiting")
         db.add(AgentExecution(
             pipeline_run_id=run.id, stage=stage, sequence=i, agent_id=agent_ids.get(stage),
             status=status, max_attempts=max_attempts, input={},
         ))
     run.current_stage = stages[first]
+    if gated:
+        run.status = "awaiting_approval"
+        if video_id:
+            db.query(Video).filter(Video.id == video_id).update({"status": "awaiting_approval"})
     audit.record(db, actor, "pipeline.created", "pipeline_run", run.id, kind=kind, trigger=trigger)
     db.flush()
     return run
@@ -306,6 +312,8 @@ def _advance(db: Session, run: PipelineRun, ex: AgentExecution, settings: dict) 
     run.current_stage = nxt.stage
     if nxt.stage in APPROVAL_GATED_STAGES and not settings.get("auto_publish", False):
         run.status = "awaiting_approval"
+        if run.video_id:
+            db.query(Video).filter(Video.id == run.video_id).update({"status": "awaiting_approval"})
         _add_log(db, nxt, "info", "Waiting for human approval before publishing")
         return
     nxt.status = "pending"

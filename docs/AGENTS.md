@@ -74,9 +74,9 @@ A blocked preflight does not consume an attempt.
 | 6 | Voiceover | 3 | Piper | no | script → `voiceovers` (WAV, duration, word timings); re-times scenes to the audio; cached |
 | 7 | Video Production | 3 | Built-in renderer, FFmpeg | no | scenes + voiceover → per-scene clips (cached), word-by-word captions, generated or licensed music, SFX, -14 LUFS → `videos.file_path`, cover, `videos.assets` licence records |
 | 8 | Quality Control | 3 | FFmpeg | no | video → `qc_score` from 9 measured checks, `qc_report`; sends back to the earliest stage that can fix it below the threshold |
-| 9 | SEO & Metadata | 4 | LLM | yes | video + script → 3 titles, description, hashtags, keywords, cover |
+| 9 | SEO & Metadata | 4 | LLM (rule-based fallback at the usage cap) | yes | video + script → 3 checked titles (no clickbait, shouting or unsaid numbers), description with sources, credits and a computer-generated narration note, hashtags, keywords |
 | 10 | Organic Marketing | 5 | LLM | yes | video → `social_promotions` drafts (never posts) |
-| — | YouTube Publisher (not an agent) | 4 | YouTube OAuth | no | approved video → `publishing_records` |
+| — | YouTube Publisher (not an agent) | 4 | YouTube OAuth | no | approved video → resumable upload at the next free slot → `publishing_records`; quota tracked in `api_usage`; never uploads twice |
 | 11 | Analytics | 6 | YouTube Analytics | no | uploads → `video_analytics` at 24 h / 48 h / 7 d + daily rows |
 | 12 | Continuous Improvement | 6 | LLM | yes | analytics + `experiments` → updated strategy weights, new experiments |
 

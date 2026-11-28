@@ -12,6 +12,7 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
     ...init,
     headers: { "Content-Type": "application/json", ...(init?.headers ?? {}) },
   });
+  if (res.status === 401 && path !== "/auth/login") window.dispatchEvent(new Event("sf:login-required"));
   if (!res.ok) {
     let msg = res.statusText;
     try {

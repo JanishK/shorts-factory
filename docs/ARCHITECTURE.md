@@ -90,8 +90,9 @@ users ── channels      agents      system_settings      audit_logs      work
 
 ## 7. Security notes
 
-- Phase 1 has no dashboard login and binds all ports to `127.0.0.1`. **Do not expose it to the internet** until authentication lands (Phase 4, before OAuth tokens are stored).
-- YouTube OAuth refresh tokens will be stored encrypted (`channels.oauth_token_encrypted`) with a key from the environment.
+- All ports bind to `127.0.0.1`. Setting `DASHBOARD_PASSWORD` turns on a login for every API route (HMAC-signed, HttpOnly, SameSite=Lax session cookie; lockout after 5 failed attempts in 15 minutes). Even with it, don't expose the dashboard to the internet without HTTPS in front.
+- YouTube OAuth tokens are stored encrypted (`channels.oauth_token_encrypted`, Fernet with a key derived from `SECRET_KEY`) and never returned by the API. The OAuth `state` is signed and expires after 10 minutes.
+- Publishing always passes the approval gate unless auto-publish is on, including runs started directly at the publishing stage.
 - The marketing agent drafts content only; it has no ability to post, vote, comment or follow.
 
 ## 8. Project structure
