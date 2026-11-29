@@ -9,6 +9,7 @@ speculative, and risky subjects are flagged.
 from __future__ import annotations
 
 import re
+from datetime import UTC, datetime
 
 from app.llm import get_client
 from app.models import ResearchRecord, ResearchSource, TrendingTopic
@@ -146,6 +147,7 @@ class ResearchAgent(BaseAgent):
                 if rec is None:
                     skipped.append({"topic_id": tid, "reason": "not enough independent or trusted sources"})
                     topic.research_status = "failed"
+                    topic.raw = {**(topic.raw or {}), "research_failed_at": datetime.now(UTC).isoformat()}
                 else:
                     records.append(rec.id)
                     topic.research_status = "researched"
@@ -155,6 +157,7 @@ class ResearchAgent(BaseAgent):
                 ctx.log("warn", f"topic {tid} failed: {e}")
                 skipped.append({"topic_id": tid, "reason": str(e)[:200]})
                 topic.research_status = "failed"
+                topic.raw = {**(topic.raw or {}), "research_failed_at": datetime.now(UTC).isoformat()}
         if not records and skipped and len(skipped) == len(ids) and all("sources" not in s["reason"] for s in skipped):
             raise TransientError("Research failed for every topic")
         return StageResult(output={"research_record_ids": records, "skipped": skipped}, cost_usd=cost)

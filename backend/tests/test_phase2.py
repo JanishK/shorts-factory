@@ -293,6 +293,15 @@ def test_research_skips_topics_without_two_sources(db, sources, monkeypatch):
     assert out["research_record_ids"] == [] and out["skipped"]
     assert run.status == "succeeded"  # nothing to score is not an error
 
+    # The failed topics wait a week, so the next run moves on to other topics.
+    failed = {s["topic_id"] for s in out["skipped"]}
+    assert all(db.get(TrendingTopic, t).raw.get("research_failed_at") for t in failed)
+    run2 = engine.create_run(db, "discovery")
+    db.commit()
+    drain(db, ready_registry(monkeypatch))
+    db.refresh(run2)
+    assert not failed & set(run2.context["outputs"]["trend_discovery"]["selected_topic_ids"])
+
 
 def test_strategist_archives_weak_and_saturated(db, monkeypatch):
     assert strat_mod.momentum(100, 2, 3) == 25 and strat_mod.momentum(0, None, 1) == 0

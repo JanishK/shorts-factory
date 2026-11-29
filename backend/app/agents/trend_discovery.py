@@ -19,6 +19,7 @@ from app.sources.common import Candidate, dedupe_key, similarity
 
 MERGE_THRESHOLD = 0.6
 CROSS_PLATFORM_BONUS = 12
+RESEARCH_RETRY_DAYS = 7
 # Platforms we cannot access through a permitted API. Reported, never scraped.
 UNAVAILABLE = {
     "google_trends": "Official API is limited-access alpha",
@@ -140,8 +141,12 @@ class TrendDiscoveryAgent(BaseAgent):
         # Pick the strongest fresh topics for research, honouring the cool-down.
         cooldown = now - timedelta(days=s["topic_cooldown_days"])
         recently_used = set(db.scalars(select(VideoIdea.topic_id).where(VideoIdea.created_at >= cooldown)))
-        fresh = [t for t in touched if t.decision != "rejected" and t.research_status in ("none", "failed")
-                 and t.id not in recently_used]
+        # A topic whose research failed (too few sources) waits a week before another try;
+        # otherwise the same top-scored failures are picked every run and block the rest.
+        retry_after = (now - timedelta(days=RESEARCH_RETRY_DAYS)).isoformat()
+        fresh = [t for t in touched if t.decision != "rejected" and t.id not in recently_used
+                 and (t.research_status == "none"
+                      or (t.research_status == "failed" and (t.raw or {}).get("research_failed_at", "") < retry_after))]
         fresh.sort(key=lambda t: t.trend_score or 0, reverse=True)
         selected = fresh[: s["research_batch_size"]]
         for t in selected:
