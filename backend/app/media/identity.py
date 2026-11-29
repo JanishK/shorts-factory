@@ -12,7 +12,7 @@ from functools import lru_cache
 
 from PIL import ImageFont
 
-W, H, FPS = 1080, 1920, 30
+W, H, FPS = 1080, 1920, 60
 
 STYLES = ("motion_graphics_2d", "educational_3d", "cinematic")
 TEMPLATES = ("title", "big_number", "icon", "mascot")

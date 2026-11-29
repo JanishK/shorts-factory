@@ -129,7 +129,11 @@ def decide_video(video_id: int, body: Decision, db: DB):
     if body.decision == "approved":
         v.status, v.approved_at = "approved", engine.utcnow()
         if run:
-            engine.approve_publishing(db, run.id, ACTOR)
+            try:
+                engine.approve_publishing(db, run.id, ACTOR)
+            except engine.PipelineError as e:
+                db.rollback()
+                raise HTTPException(409, str(e)) from e
     else:
         v.status = "rejected"
         if run:

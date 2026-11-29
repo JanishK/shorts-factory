@@ -21,14 +21,20 @@ from PIL import Image, ImageDraw
 from app.media import sprites
 from app.media.identity import FPS, H, PALETTES, W, font
 
-RENDER_VERSION = 1
+RENDER_VERSION = 2  # v2: 60 fps, eased camera on the content layer only, fade-out at scene ends
 CAPTION_Y = 1490
+FADE_OUT_S = 0.3
 X264 = ["-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p", "-r", str(FPS)]
 
 
 def ease_out(x: float) -> float:
     x = min(1.0, max(0.0, x))
     return 1 - (1 - x) ** 3
+
+
+def smoothstep(x: float) -> float:
+    x = min(1.0, max(0.0, x))
+    return x * x * (3 - 2 * x)
 
 
 def ease_back(x: float) -> float:
@@ -157,12 +163,15 @@ def _paste_center(frame: Image.Image, sprite: Image.Image, cx: float, cy: float,
 def draw_scene_frame(scene: dict, style: str, t: float, words: list[dict], chunks: list | None = None) -> Image.Image:
     """Render one frame at absolute time t (seconds)."""
     p = PALETTES[style]
-    local = t - scene["start_s"]
+    # frame_range() rounds to whole frames, so a scene's first frame can fall a few ms before start_s
+    local = max(0.0, t - scene["start_s"])
     span = max(0.1, scene["end_s"] - scene["start_s"])
     k_in = local / 0.45
     trans = scene.get("transition", "fade")
     e = 1.0 if trans == "cut" else (ease_back(k_in) if trans == "pop" else ease_out(k_in))
     alpha = e if trans == "fade" else 1.0
+    if trans != "cut":  # ease the content out at the end too, so scenes dissolve instead of popping off
+        alpha *= smoothstep((scene["end_s"] - t) / FADE_OUT_S)
     dy = (1 - e) * 260 if trans == "slide_up" else 0
     scale = e if trans == "pop" else 1.0
 
@@ -177,7 +186,9 @@ def draw_scene_frame(scene: dict, style: str, t: float, words: list[dict], chunk
 
     tpl, emph = scene.get("template", "icon"), scene.get("emphasis", "")
     icon_name = scene.get("icon", "star")
-    layer = Image.new("RGBA", (W, H), (0, 0, 0, 0)) if alpha < 0.99 else frame
+    # Content goes on its own layer so the camera move and fades touch only the
+    # content, never the background: no jump in the background between scenes.
+    layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     ld = ImageDraw.Draw(layer)
     if tpl == "big_number" and scene.get("number"):
         f, lines = fit_text(_count_up(scene["number"], local / 0.9), 960, 300, 120, max_lines=1)
@@ -209,18 +220,19 @@ def draw_scene_frame(scene: dict, style: str, t: float, words: list[dict], chunk
         if emph:
             f, lines = fit_text(emph, 920, 120, 56, max_lines=2)
             draw_lines(ld, lines, f, 1170 + dy, p.accent)
-    if layer is not frame:
-        layer.putalpha(layer.getchannel("A").point(lambda v: int(v * alpha)))
-        frame.alpha_composite(layer)
-
-    frame = frame.convert("RGB")
     cam = scene.get("camera", "static")
     if cam != "static":
-        k = min(1.0, local / span)
+        k = smoothstep(local / span)  # starts and ends at rest instead of a constant crawl
         z = {"zoom_in": 1 + 0.08 * k, "zoom_out": 1.08 - 0.08 * k, "drift_up": 1.06}[cam]
         cy = H / 2 + (40 - 80 * k if cam == "drift_up" else 0)
         bw, bh = W / z, H / z
-        frame = frame.resize((W, H), Image.BILINEAR, box=(W / 2 - bw / 2, cy - bh / 2, W / 2 + bw / 2, cy + bh / 2))
+        layer = layer.resize((W, H), Image.BICUBIC, box=(W / 2 - bw / 2, cy - bh / 2, W / 2 + bw / 2, cy + bh / 2))
+    if alpha < 0.995:
+        layer.putalpha(layer.getchannel("A").point(lambda v: int(v * alpha)))
+    if alpha > 0.005:
+        frame.alpha_composite(layer)
+
+    frame = frame.convert("RGB")
     if style == "cinematic":
         frame.paste((0, 0, 0), (0, 0, W, H), vignette())
     draw_captions(frame, chunks if chunks is not None else caption_chunks(words), t, p.accent)

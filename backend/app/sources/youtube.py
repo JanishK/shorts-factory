@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import math
 
+import httpx
+
 from app.config import get_settings
 from app.sources.common import Candidate, http_get
 
@@ -14,13 +16,29 @@ def configured() -> bool:
     return bool(get_settings().youtube_api_key)
 
 
-def most_popular() -> list[Candidate]:
+def _chart(cat_id: str | None) -> dict | None:
     s = get_settings()
+    params = {"part": "snippet,statistics", "chart": "mostPopular", "regionCode": s.youtube_region,
+              "maxResults": 25, "key": s.youtube_api_key}
+    if cat_id:
+        params["videoCategoryId"] = cat_id
+    try:
+        return http_get("https://www.googleapis.com/youtube/v3/videos", params=params).json()
+    except httpx.HTTPStatusError as e:
+        # YouTube has no most-popular chart for some categories in some regions (404 videoChartNotFound).
+        if e.response.status_code == 404:
+            return None
+        raise
+
+
+def most_popular() -> list[Candidate]:
     out = []
-    for cat_id, cat in CATEGORIES.items():
-        data = http_get("https://www.googleapis.com/youtube/v3/videos", params={
-            "part": "snippet,statistics", "chart": "mostPopular", "regionCode": s.youtube_region,
-            "videoCategoryId": cat_id, "maxResults": 25, "key": s.youtube_api_key}).json()
+    charts = [(cat, _chart(cat_id)) for cat_id, cat in CATEGORIES.items()]
+    charts = [(cat, data) for cat, data in charts if data is not None]
+    if not charts:  # neither category chart exists in this region: use the overall chart
+        data = _chart(None)
+        charts = [("general", data)] if data is not None else []
+    for cat, data in charts:
         for v in data.get("items", []):
             views = int(v.get("statistics", {}).get("viewCount", 0))
             out.append(Candidate(

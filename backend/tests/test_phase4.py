@@ -15,7 +15,8 @@ from app import security, youtube
 from app.agents import publisher as pub_mod
 from app.agents import seo as seo_mod
 from app.config import get_settings
-from app.models import ApiUsage, AuditLog, Channel, PipelineRun, PublishingRecord, ResearchSource, Script, Video
+from app.models import (ApiUsage, AuditLog, Channel, PipelineRun, PublishingRecord, ResearchSource, Script, Video,
+                        VideoAnalytics)
 from app.orchestrator import engine
 from app.orchestrator.base import BudgetExceeded, StageContext
 from tests.test_phase2 import GOOD_SCRIPT, FakeLLM, drain, make_idea
@@ -157,8 +158,15 @@ def test_youtube_connect_flow_stores_encrypted_token(client, db, cfg, monkeypatc
     items = {i["key"]: i for i in client.get("/api/integrations").json()}
     assert items["youtube_oauth"]["status"] == "ready"
     assert "rt-1" not in json.dumps(client.get(f"/api/videos").json())
+    v = Video(video_idea_id=make_idea(db).id, status="published")
+    db.add(v)
+    db.flush()
+    db.add(VideoAnalytics(video_id=v.id, snapshot="48h", views=30))
+    db.commit()
     client.post("/api/integrations/youtube/disconnect")
     assert client.get("/api/integrations/youtube").json()["connected"] is False
+    db.expire_all()
+    assert db.query(VideoAnalytics).count() == 0  # API data deleted when access is revoked
     items = {i["key"]: i for i in client.get("/api/integrations").json()}
     assert items["youtube_oauth"]["status"] == "not_connected"
 

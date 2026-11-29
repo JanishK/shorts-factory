@@ -114,6 +114,11 @@ def retry_stage(db: Session, execution_id: int, actor: str) -> AgentExecution:
     if ex.status not in BLOCKING_STATUSES | {"failed"}:
         raise PipelineError(f"Only failed or blocked stages can be retried (status is {ex.status}).")
     ex.status, ex.attempt, ex.error, ex.next_attempt_at = "pending", 0, None, None
+    # The failure cancelled every later stage; put them back in line, or the run
+    # reaches the approval gate with a cancelled publishing stage.
+    for later in ex.run.executions:
+        if later.sequence > ex.sequence and later.status == "cancelled":
+            later.status = "waiting"
     ex.run.status, ex.run.error, ex.run.finished_at = "running", None, None
     ex.run.current_stage = ex.stage
     _add_log(db, ex, "info", f"Manual retry requested by {actor}")
@@ -139,7 +144,9 @@ def approve_publishing(db: Session, run_id: int, actor: str) -> PipelineRun:
     run = db.get(PipelineRun, run_id)
     if run is None or run.status != "awaiting_approval":
         raise PipelineError("Run is not awaiting approval")
-    gate = next(ex for ex in run.executions if ex.stage in APPROVAL_GATED_STAGES and ex.status == "waiting")
+    gate = next((ex for ex in run.executions if ex.stage in APPROVAL_GATED_STAGES and ex.status == "waiting"), None)
+    if gate is None:
+        raise PipelineError("This run has no publishing stage waiting for approval")
     gate.status = "pending"
     run.status = "running"
     run.current_stage = gate.stage
