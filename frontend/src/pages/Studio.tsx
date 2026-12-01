@@ -1,8 +1,8 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { ChevronDown } from "lucide-react";
 import { Link } from "react-router-dom";
-import { patch, post, put, useApi, type Run, type Video } from "../api";
-import { Badge, Card, Empty, ErrorBox, PageHeader, Tabs, ago } from "../components/ui";
+import { patch, post, put, useApi, type RenderProgress, type Run, type Video } from "../api";
+import { Badge, Card, Empty, ErrorBox, PageHeader, Tabs, ago, renderText } from "../components/ui";
 
 interface Script {
   id: number; version: number; hook: string; alt_hook: string | null; body: string; payoff: string;
@@ -98,6 +98,7 @@ function VideoDetail({ id, onChange }: { id: number; onChange: () => void }) {
   const d = useApi<Detail>(`/videos/${id}`, 10000);
   const [err, setErr] = useState<string | null>(null);
   const [rerendering, setRerendering] = useState(false);
+  const render = useApi<RenderProgress[]>("/render3d/progress", 3000);
   const [tab, setTab] = useState<TabId>("script");
   if (d.error) return <ErrorBox error={d.error} />;
   if (!d.data) return <div className="space-y-4"><div className="skeleton h-64 w-full rounded-xl" /><div className="skeleton h-48 w-full rounded-xl" /></div>;
@@ -176,6 +177,19 @@ function VideoDetail({ id, onChange }: { id: number; onChange: () => void }) {
             {video.file_path && !busy && <button className="btn-ghost" disabled={rerendering} onClick={rerender}>{editedScenes ? "Re-render changed scenes" : "Re-render"}</button>}
             {busy && <Badge>rendering</Badge>}
           </div>
+          {(() => {
+            const rp = render.data?.find((x) => x.video_id === id);
+            if (!rp) return null;
+            return (
+              <div className="mt-3" role="progressbar" aria-valuenow={rp.percent} aria-valuemin={0} aria-valuemax={100}>
+                <div className="flex items-baseline justify-between text-xs">
+                  <span className="text-zinc-300">{renderText(rp)}</span>
+                  {rp.state === "rendering" && rp.total > 0 && <span className="tabular-nums text-zinc-500">{rp.frame.toLocaleString()} of {rp.total.toLocaleString()} frames</span>}
+                </div>
+                <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-ink-800"><div className="h-full rounded-full bg-accent transition-all duration-700" style={{ width: `${rp.percent}%` }} /></div>
+              </div>
+            );
+          })()}
           {err && <p className="mt-2 text-sm text-red-400">{err}</p>}
           {runs.length > 0 && (
             <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs">

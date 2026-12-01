@@ -68,6 +68,8 @@ def render_job(blender: str, job: Path, done: Path, engine: str, samples: int, t
     report = done / f"{key}.report.json"
     cmd = [blender, "-b", "--factory-startup", "-P", str(SCENE_SCRIPT), "--", "--job", str(job), "--output", str(part),
            "--engine", engine, "--samples", str(samples)]
+    progress = done / f"{key}.progress.json"
+    cmd += ["--progress", str(progress)]
     if verify:  # checks the scene and saves 4 preview stills (camera, front, 3/4, side) before the long render
         cmd += ["--verify", "--report", str(report), "--preview-dir", str(done / f"{key}_previews")]
     t0 = time.time()
@@ -78,6 +80,7 @@ def render_job(blender: str, job: Path, done: Path, engine: str, samples: int, t
         ok = res.returncode == 0 and part.exists() and part.stat().st_size > 0
     except subprocess.TimeoutExpired:
         ok, log = False, f"Blender took longer than {timeout // 60} minutes"
+    progress.unlink(missing_ok=True)
     if ok:
         part.replace(out)
         err.unlink(missing_ok=True)

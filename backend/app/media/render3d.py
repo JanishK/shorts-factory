@@ -61,17 +61,59 @@ def worker_error(media_root, key: str) -> str | None:
     return f.read_text(errors="replace").strip()[-300:] if f.exists() else None
 
 
-def request(media_root, job: dict, key: str) -> Path:
-    """Queue the job for the Blender worker (idempotent)."""
+def request(media_root, job: dict, key: str, video_id: int | None = None) -> Path:
+    """Queue the job for the Blender worker (idempotent). `meta` only tells the dashboard which video it is."""
     jobs, done = dirs(media_root)
     jobs.mkdir(parents=True, exist_ok=True)
     done.mkdir(parents=True, exist_ok=True)
     path = jobs / f"{key}.json"
     if not path.exists():
         tmp = path.with_suffix(".part")
-        tmp.write_text(json.dumps(job))
+        tmp.write_text(json.dumps({**job, "meta": {"video_id": video_id}}))
         tmp.replace(path)
     return path
+
+
+def _read_json(path: Path) -> dict:
+    try:
+        return json.loads(path.read_text())
+    except (OSError, ValueError):
+        return {}
+
+
+def job_progress(media_root, key: str, now: float | None = None) -> dict:
+    """How far a queued job is. state: queued | checking | rendering | stalled (no news for 10 minutes)."""
+    now = now or time.time()
+    jobs, done = dirs(media_root)
+    pf = done / f"{key}.progress.json"
+    meta = _read_json(jobs / f"{key}.json").get("meta") or {}
+    out = {"key": key, "video_id": meta.get("video_id"), "state": "queued", "percent": 0, "frame": 0, "total": 0, "eta_s": None}
+    if not pf.exists():
+        return out
+    p = _read_json(pf)
+    total, frame = int(p.get("total") or 0), int(p.get("frames_done") or 0)
+    out.update(state=p.get("phase", "rendering"), frame=frame, total=total)
+    if p.get("phase") == "rendering" and total:
+        out["percent"] = min(99, int(100 * frame / total))
+        if frame >= 2 and p.get("first_at") and p.get("updated_at"):
+            per = (p["updated_at"] - p["first_at"]) / (frame - 1)
+            out["eta_s"] = max(0, int(per * (total - frame) - (now - p["updated_at"])))
+    if now - float(p.get("updated_at") or 0) > 600:
+        out["state"] = "stalled"
+    return out
+
+
+def progress(media_root, now: float | None = None) -> list[dict]:
+    """Every job that is not finished yet, newest first (for the dashboard)."""
+    jobs, done = dirs(media_root)
+    if not jobs.exists():
+        return []
+    out = []
+    for jf in sorted(jobs.glob("*.json"), key=lambda f: f.stat().st_mtime, reverse=True):
+        if (done / f"{jf.stem}.mp4").exists() or (done / f"{jf.stem}.error").exists():
+            continue
+        out.append(job_progress(media_root, jf.stem, now))
+    return out[:20]
 
 
 def waiting_seconds(job_path: Path) -> float:

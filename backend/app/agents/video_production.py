@@ -53,7 +53,7 @@ class VideoProductionAgent(BaseAgent):
     description = "Renders scenes with the built-in animation renderer, adds word-by-word captions, original music and sound effects, and encodes a 1080x1920 H.264 MP4."
     requires, implemented = ("renderer", "ffmpeg"), True
 
-    def _render_3d(self, ctx: StageContext, sb, vo, style: str, out_dir: Path, media: Path, ffmpeg: str) -> Path | None:
+    def _render_3d(self, ctx: StageContext, video, sb, vo, style: str, out_dir: Path, media: Path, ffmpeg: str) -> Path | None:
         """Use the Blender clip when it is ready; None means "render with the 2D renderer instead"."""
         scenes = [{**s.direction, "start_s": s.start_s, "end_s": s.end_s} for s in sb.scenes]
         job = render3d.build_job(style, scenes, vo.word_timings, vo.duration_s or 0)
@@ -64,13 +64,16 @@ class VideoProductionAgent(BaseAgent):
             if err:
                 ctx.log("warn", f"3D render failed ({err}); using the 2D renderer")
                 return None
-            path = render3d.request(media, job, key)
+            path = render3d.request(media, job, key, video.id)
             waited = render3d.waiting_seconds(path)
             if waited > ctx.settings["renderer_3d_wait_hours"] * 3600:
                 ctx.log("warn", f"3D renderer has not picked this up in {waited / 3600:.0f} h; using the 2D renderer. "
                                 "Is the Blender worker scheduled? See tools/blender/README.md")
                 return None
-            raise WaitForExternal(f"Waiting for the 3D renderer (job {key[:8]}, queued {waited / 60:.0f} min ago)")
+            pr = render3d.job_progress(media, key)
+            now = f"{pr['percent']}% rendered" if pr["state"] == "rendering" else "checking the scene" if pr["state"] == "checking" else f"queued {waited / 60:.0f} min ago"
+            raise WaitForExternal(f"Waiting for the 3D renderer (job {key[:8]}, {now})",
+                                  retry_in=120 if pr["state"] in ("rendering", "checking") else 1800)
         silent = out_dir / "video_only.mp4"
         try:
             render3d.add_captions(clip, silent, vo.word_timings, style, ffmpeg)
@@ -99,7 +102,7 @@ class VideoProductionAgent(BaseAgent):
         silent = None
         rendered3d = False
         if ctx.settings.get("renderer") == "3d":
-            silent = self._render_3d(ctx, sb, vo, style, out_dir, media, ffmpeg)  # may raise WaitForExternal
+            silent = self._render_3d(ctx, video, sb, vo, style, out_dir, media, ffmpeg)  # may raise WaitForExternal
         rendered3d = silent is not None
         if silent is None:
             clips = []

@@ -40,3 +40,8 @@ outside the frame or in the caption area, anything sinking below the floor, the 
 lands, the mascot overlapping text or icons, or text turned the wrong way. It also saves four preview stills
 (camera, front, three-quarter, side) next to the clip as `media/render3d/done/<key>_previews/`, and a
 `<key>.report.json` with the object names, the frame-by-frame timeline and any issues.
+
+## Progress
+While a render runs, `scene3d.py --progress` writes frames done out of total to `media/render3d/done/<key>.progress.json`.
+The dashboard shows it as a percentage with a progress bar and an estimated time left (Agents > Now working, and the
+Studio video card). The API is `GET /api/render3d/progress`.
