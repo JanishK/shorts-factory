@@ -98,3 +98,17 @@ Chosen by Janish on 28 Nov 2026 after the local 7B model kept writing scripts of
 - A video goes to exactly one channel (`videos.channel_id`), chosen when it is published: the channel whose queue frees a slot soonest. We never upload the same video to several channels, which keeps clear of YouTube's repetitive-content policy. Genuinely different content per channel needs per-channel niches in the discovery/strategy stages (not built yet; `channels.niche` is stored but not used).
 - Quota is per Google Cloud project, not per channel: all channels share one OAuth client, so about 6 uploads a day (1,600 of 10,000 units each) in total. More volume needs a quota extension request or a second Cloud project with its own OAuth client (not built).
 - "Approve and publish all waiting" (`POST /api/videos/publish-batch`) approves every waiting video and deals them round-robin over the enabled channels; slots, caps and quota decide when each goes out, and quota overflow retries automatically.
+
+## Runs stopped by a budget are retried by the watchdog (2026-12-01)
+
+- **Why:** a run that hits a budget (YouTube's 10,000-unit quota, the channel's own upload limit `uploadLimitExceeded`, the paid-API
+  cap) ends `blocked` with its stage in `budget_exceeded`. Nothing in the backend retried it, so the video waited forever and, being
+  approved, counted against the watchdog's "videos waiting" target until production stopped. On 2026-12-01 two finished Shorts sat
+  blocked after YouTube refused uploads at 9 in a day.
+- **How:** every check, `ops/watchdog.py` looks at blocked production runs. When the latest refusal is at least 12 hours old it
+  retries the oldest blocked stage (`POST /api/executions/{id}/retry`). One run per check: a refusal refreshes the stage's
+  `finished_at`, which pushes every blocked run back another 12 hours, so a limit that is still on costs one try per 12 hours,
+  not one per blocked run.
+- **Why 12 hours:** the limits lift on their own (quota at midnight Pacific, the channel cap about a day after the uploads that
+  filled it), and a refused YouTube upload may still be charged against quota.
+- **Not retried:** `not_connected`, `disabled` and `not_implemented` stages need a person; they stay blocked.
