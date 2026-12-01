@@ -1,0 +1,9 @@
+# Optional override for 3D renders: keeps the media folder on your computer (./media) so the Blender
+# worker, which runs natively to use the GPU (Metal on a Mac), can read the render jobs.
+#   docker compose -f docker-compose.yml -f docker-compose.render3d.yml up -d
+# Voices are downloaded again into ./media/voices: docker compose exec api python -m app.media.download_voices
+services:
+  api:
+    volumes: ["${MEDIA_DIR:-./media}:/app/media"]
+  worker:
+    volumes: ["${MEDIA_DIR:-./media}:/app/media"]

@@ -37,8 +37,8 @@ def evaluate(*, info: dict, stats: dict, script, voiceover, scenes, assets: list
                        "fix_stage": fix})
 
     fmt_ok = (info["width"], info["height"]) == (W, H) and info["vcodec"] == "h264" and info["pix_fmt"] == "yuv420p" \
-        and info["acodec"] == "aac" and abs((info["fps"] or 0) - FPS) < 0.5
-    add("format", f"1080x1920 H.264 + AAC, {FPS} fps", 15, fmt_ok,
+        and info["acodec"] == "aac" and any(abs((info["fps"] or 0) - f) < 0.5 for f in (FPS, 30))
+    add("format", f"1080x1920 H.264 + AAC, {FPS} or 30 fps", 15, fmt_ok,
         f"{info['width']}x{info['height']} {info['vcodec']}/{info['pix_fmt']} {info['fps']} fps, audio {info['acodec']}",
         "video_production")
 

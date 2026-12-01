@@ -62,3 +62,15 @@ Chosen by Janish on 28 Nov 2026. Requiring two independent sites left most stori
 
 ## D21. Claude writes scripts; the local model stays the fallback
 Chosen by Janish on 28 Nov 2026 after the local 7B model kept writing scripts of about 50 words (about 21 s) for 30-second videos. `CLAUDE_AGENTS=scriptwriter` sends only script writing to Claude, within the daily and monthly caps in Settings ($0.50 / $5 configured); with no key, a spent budget or any Claude error the Scriptwriter uses the local model.
+
+## 3D renderer (Blender), optional
+- **Why:** the Pillow renderer cannot do characters, depth or real camera moves. Blender is free and scriptable, and its
+  EEVEE engine renders on the laptop GPU (Metal on a Mac) in minutes, not hours (measured: 0.63 s/frame at 1080x1920 on
+  the Ryzen laptop's integrated graphics).
+- **Hand-off by files, not a process:** Docker cannot use the GPU, so Blender runs natively. Video Production writes a job
+  to `media/render3d/jobs`; `tools/blender/render_worker.py` (scheduled nightly) renders it to `media/render3d/done`;
+  the pipeline then adds captions and audio. Nothing at runtime needs Claude.
+- **Never stalls:** the stage waits (not a failed attempt) and falls back to the 2D renderer if Blender reports an error or
+  has not picked the job up within `renderer_3d_wait_hours` (default 20).
+- **Default stays 2D** until the worker is set up (Settings > Renderer). 3D clips are 30 fps; QC accepts 30 or 60.
+- Scene length comes from the storyboard/narration, so 30 s or 60 s Shorts both work (60 s is about 1,800 frames).
