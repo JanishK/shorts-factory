@@ -171,8 +171,11 @@ def env_value(key):
 
 def ensure_native_ollama():
     """Mac setup runs Ollama natively (it can use the GPU; Docker on a Mac cannot). Keep it running."""
-    if "host.docker.internal" not in env_value("OLLAMA_BASE_URL"):
+    url = env_value("OLLAMA_BASE_URL")
+    if env_value("LLM_PROVIDER") not in ("", "ollama") or not url:
         return
+    if "host.docker.internal" not in url:
+        return  # the Ollama container (or another host) is used; ensure_ollama_reachable() still checks it
     if http("GET", "http://localhost:11434/api/tags", timeout=5)[0] == 200:
         return
     log("native Ollama is not answering; starting it")
@@ -181,6 +184,17 @@ def ensure_native_ollama():
     else:
         subprocess.Popen(["ollama", "serve"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     time.sleep(8)
+
+
+def ensure_ollama_reachable():
+    """Alert if the api container cannot reach Ollama (wrong OLLAMA_BASE_URL, Ollama stopped, or the model missing)."""
+    if env_value("LLM_PROVIDER") not in ("", "ollama"):
+        return
+    code, out = compose("exec", "-T", "api", "python", "-c",
+                        "import os,urllib.request as u;print(u.urlopen(os.environ['OLLAMA_BASE_URL']+'/api/tags',timeout=8).status)",
+                        timeout=60)
+    if code or "200" not in out:
+        alert("the containers cannot reach Ollama (check OLLAMA_BASE_URL in .env and that Ollama is running): " + out[-120:])
 
 
 def ensure_stack():
@@ -334,6 +348,7 @@ def check_once():
             ensure_stack()
             healthy = ensure_healthy()
             if healthy:
+                ensure_ollama_reachable()
                 ensure_render_worker()
                 check_failures()
                 keep_videos_coming()
