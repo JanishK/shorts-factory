@@ -84,3 +84,10 @@ Chosen by Janish on 28 Nov 2026 after the local 7B model kept writing scripts of
 - **Already waiting videos:** the worker re-applies the rule every minute, and saving `auto_review` or `min_quality_score`
   in Settings applies it at once, so videos waiting for approval are decided too. A video with no QC score is left for a human.
 - **Turn off:** Settings > Publishing > auto review (humans approve each video again). `auto_publish` is separate and unchanged.
+
+## 3D renderer: Three.js replaces Blender as the default (2026-12-01)
+- **Why:** Samantha asked for Three.js. Blender took about 30 min for a 60 s Short on the Mac mini; Three.js in headless
+  Chromium renders on the GPU and encodes straight into ffmpeg. All free and local.
+- **How:** `tools/threejs/` consumes the same job files and writes the same `done/<key>.mp4`, progress and report files,
+  so the pipeline, QC gate, 2D fallback and dashboard progress are unchanged. `render_worker.py --backend blender` keeps the old path.
+- **Trade-offs:** lighting is simpler than Blender's path-traced-style EEVEE look; the font is Impact on macOS, otherwise bundled Liberation Sans Bold.

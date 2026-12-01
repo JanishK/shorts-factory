@@ -1,0 +1,12 @@
+{
+  "name": "shorts-factory-threejs-renderer",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Headless Three.js 3D renderer for Shorts Factory (frames from Chromium piped into ffmpeg)",
+  "dependencies": {
+    "opentype.js": "^2.0.0",
+    "playwright": "^1.65.1",
+    "three": "^0.187.0"
+  }
+}
