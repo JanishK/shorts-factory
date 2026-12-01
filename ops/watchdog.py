@@ -425,6 +425,11 @@ def check_once():
     except Exception as e:  # never let one bad check kill the loop
         alert(f"watchdog check crashed: {type(e).__name__}: {e}")
     write_status(healthy)
+    try:
+        import alert_sync
+        alert_sync.sync(healthy)
+    except Exception as e:
+        log(f"alert_sync error: {e}")
 
 
 def install_mac():
