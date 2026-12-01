@@ -65,7 +65,7 @@ export default function Trends() {
           <ul className="divide-y divide-ink-700/60">
             {approved.data.map((i) => (
               <li key={i.id} className="flex items-center gap-3 py-2.5 text-sm">
-                <span className="w-10 text-lg font-semibold text-white">{i.score_total?.toFixed(0) ?? "—"}</span>
+                <span className="w-10 text-lg font-semibold text-fg">{i.score_total?.toFixed(0) ?? "—"}</span>
                 <span className="flex-1 text-zinc-200">{i.title}</span>
                 <button className="btn-primary" disabled={busy !== null} onClick={() => produce(i)}><Play className="h-4 w-4" /> Write script</button>
               </li>
@@ -81,7 +81,7 @@ export default function Trends() {
           {ideas.data?.map((i) => (
             <li key={i.id} className="flex flex-wrap items-start gap-4 rounded-lg border border-ink-700 bg-ink-850 p-4">
               <div className="w-14 text-center">
-                <div className="text-2xl font-semibold text-white">{i.score_total?.toFixed(0) ?? "—"}</div>
+                <div className="text-2xl font-semibold text-fg">{i.score_total?.toFixed(0) ?? "—"}</div>
                 <div className="text-[10px] uppercase text-zinc-500">score</div>
               </div>
               <div className="min-w-0 flex-1">
@@ -110,7 +110,7 @@ export default function Trends() {
         right={
           <div className="flex gap-1">
             {FILTERS.map((f) => (
-              <button key={f} onClick={() => setFilter(f)} className={`rounded-md px-2 py-1 text-xs capitalize ${filter === f ? "bg-ink-700 text-white" : "text-zinc-500 hover:text-zinc-300"}`}>{f}</button>
+              <button key={f} onClick={() => setFilter(f)} className={`rounded-md px-2 py-1 text-xs capitalize ${filter === f ? "bg-ink-700 text-fg" : "text-zinc-500 hover:text-zinc-300"}`}>{f}</button>
             ))}
           </div>
         }

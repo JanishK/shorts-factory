@@ -22,13 +22,13 @@ const EDGES: [string, string][] = [
 ];
 
 export const STATE_STYLE: Record<NodeState, { dot: string; ring: string; label: string; text: string }> = {
-  idle: { dot: "bg-zinc-500", ring: "border-ink-600", label: "Idle", text: "text-zinc-400" },
-  queued: { dot: "bg-sky-400", ring: "border-sky-500/40", label: "Queued", text: "text-sky-300" },
-  running: { dot: "bg-cyan-400 animate-pulse", ring: "border-cyan-400 shadow-[0_0_18px_rgba(34,211,238,0.35)]", label: "Working", text: "text-cyan-300" },
-  done: { dot: "bg-emerald-400", ring: "border-emerald-500/40", label: "Done", text: "text-emerald-300" },
-  failed: { dot: "bg-red-400", ring: "border-red-500/60", label: "Failed", text: "text-red-300" },
-  waiting: { dot: "bg-orange-400 animate-pulse", ring: "border-orange-400 shadow-[0_0_18px_rgba(251,146,60,0.3)]", label: "Needs your review", text: "text-orange-300" },
-  off: { dot: "bg-zinc-700", ring: "border-ink-700 opacity-60", label: "Off", text: "text-zinc-500" },
+  idle: { dot: "bg-zinc-500", ring: "border-transparent", label: "Idle", text: "text-zinc-400" },
+  queued: { dot: "bg-sky-500", ring: "border-transparent", label: "Queued", text: "text-sky-300" },
+  running: { dot: "bg-accent animate-pulse", ring: "border-accent shadow-[0_0_0_4px_rgb(var(--accent)/0.12)]", label: "Working", text: "text-accent" },
+  done: { dot: "bg-emerald-400", ring: "border-transparent", label: "Done", text: "text-emerald-300" },
+  failed: { dot: "bg-red-400", ring: "border-red-500/50", label: "Failed", text: "text-red-300" },
+  waiting: { dot: "bg-orange-400 animate-pulse", ring: "border-amber-500 shadow-[0_0_0_4px_rgb(var(--warning)/0.15)]", label: "Needs your review", text: "text-orange-300" },
+  off: { dot: "bg-zinc-700", ring: "border-transparent opacity-60", label: "Off", text: "text-zinc-500" },
 };
 
 interface Info { state: NodeState; note: string }
@@ -90,7 +90,7 @@ export function AgentGraph({ agents, runs, selected, onSelect }: {
   return (
     <div ref={box} className="-mx-4 overflow-x-auto px-4 pb-2 sm:mx-0 sm:px-0">
       <div style={{ width: (width + 48) * scale, height: (height + 48) * scale }}>
-      <div className="relative origin-top-left rounded-xl border border-ink-700/70 bg-ink-950 bg-[radial-gradient(circle,rgba(255,255,255,0.06)_1px,transparent_1px)] [background-size:22px_22px]"
+      <div className="relative origin-top-left rounded-2xl bg-ink-850 bg-[radial-gradient(circle,rgb(var(--line-strong)/0.55)_1px,transparent_1px)] [background-size:22px_22px]"
         style={{ width: width + 48, height: height + 48, transform: `scale(${scale})` }}>
         <div className="absolute" style={{ left: 24, top: 24, width, height }}>
           <svg className="pointer-events-none absolute inset-0" width={width} height={height}>
@@ -99,8 +99,8 @@ export function AgentGraph({ agents, runs, selected, onSelect }: {
               const d = edgePath(a, b);
               return (
                 <g key={a + b}>
-                  <path d={d} fill="none" strokeWidth={2} className={on ? "stroke-cyan-500/40" : "stroke-ink-600"} />
-                  {on && <path d={d} fill="none" strokeWidth={2.5} strokeLinecap="round" className="flow-edge stroke-cyan-300" />}
+                  <path d={d} fill="none" strokeWidth={2} className={on ? "stroke-accent/40" : "stroke-ink-600"} />
+                  {on && <path d={d} fill="none" strokeWidth={2.5} strokeLinecap="round" className="flow-edge stroke-accent" />}
                 </g>
               );
             })}
@@ -114,12 +114,12 @@ export function AgentGraph({ agents, runs, selected, onSelect }: {
             const model = human ? "Requires approval" : a.requires.length ? a.requires.join(" · ") : "built-in";
             return (
               <button key={key} onClick={() => !human && onSelect(key)} disabled={human}
-                className={`absolute rounded-xl border bg-ink-900 p-3 text-left transition-shadow ${st.ring} ${selected === key ? "ring-2 ring-accent-violet" : ""} ${human ? "cursor-default" : "hover:brightness-125"}`}
+                className={`absolute rounded-xl border bg-ink-900 p-3 text-left shadow-card transition-all active:scale-[.98] ${st.ring} ${selected === key ? "ring-2 ring-accent" : ""} ${human ? "cursor-default" : "hover:-translate-y-0.5"}`}
                 style={{ left: pos[key].x, top: pos[key].y, width: W, height: H }}>
-                <div className={`flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider ${human ? "text-orange-400" : "text-cyan-400"}`}>
+                <div className={`flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider ${human ? "text-amber-400" : "text-accent"}`}>
                   <span className={`h-2 w-2 rounded-full ${st.dot}`} />{kind}
                 </div>
-                <div className="mt-1 truncate text-[15px] font-semibold text-white">{human ? "Review" : a.name}</div>
+                <div className="mt-1 truncate text-[15px] font-semibold text-fg">{human ? "Review" : a.name}</div>
                 <div className="truncate text-[11px] text-zinc-500">{model}</div>
                 <div className={`mt-0.5 truncate text-[11px] font-medium ${st.text}`}>{st.label}{i.state === "running" || i.state === "idle" ? "" : ` · ${i.note}`}</div>
               </button>

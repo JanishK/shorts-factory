@@ -41,7 +41,7 @@ export default function CalendarPage() {
             const items = byDay.get(k) ?? [];
             const isToday = k === dayKey(today);
             return (
-              <div key={k} className={`col-span-7 min-h-20 rounded-lg border p-2 sm:col-span-1 ${isToday ? "border-accent-violet/60 bg-accent-violet/5" : "border-ink-700 bg-ink-850"}`}>
+              <div key={k} className={`col-span-7 min-h-20 rounded-lg border p-2 sm:col-span-1 ${isToday ? "border-accent bg-accent/5" : "border-ink-700 bg-ink-850"}`}>
                 <div className={`text-xs ${isToday ? "text-accent-violet" : "text-zinc-500"}`}>{d.toLocaleDateString(undefined, { month: "short", day: "numeric" })}</div>
                 {items.map((it) => (
                   <div key={it.video_id} className="mt-1 truncate rounded bg-ink-700/60 px-1.5 py-0.5 text-[11px] text-zinc-200" title={`${it.title} (${it.status})`}>{it.title}</div>
