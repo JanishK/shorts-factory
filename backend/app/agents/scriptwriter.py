@@ -147,6 +147,10 @@ class ScriptwriterAgent(BaseAgent):
                 best, extra = self._expand(ctx, llm, best, facts, duration, target)
                 return self._save(ctx, idea, best, duration, cost + extra)
             problems_seen = [p for p, _ in scored] or [["the reply contained no candidate scripts"]]
+            fixed, extra = self._lengthen_short(ctx, llm, scored, facts, duration, target)
+            cost += extra
+            if fixed:
+                return self._save(ctx, idea, fixed, duration, cost)
             listed = "\n".join(f"- candidate {i + 1}: {'; '.join(p)}" for i, p in enumerate(problems_seen))
             prompt = base_prompt + f"\n\nThe previous candidates broke these rules:\n{listed}\nFix them."
 
@@ -160,6 +164,34 @@ class ScriptwriterAgent(BaseAgent):
             raise PermanentError(f"The story does not fit {duration} seconds; idea flagged for a longer format")
         raise PermanentError("No candidate passed the script rules after a retry: " +
                              " | ".join("; ".join(p) for p in problems_seen))
+
+    def _lengthen_short(self, ctx: StageContext, llm, scored: list, facts: str, duration: int, target: int):
+        """Every draft failed, and the best one is only short: feed that draft back and ask the model to
+        expand it to the target length (up to 2 tries), keeping it only if it then passes every rule."""
+        def n(c): return len(" ".join(c[k] for k in ("hook", "body", "payoff")).split())
+        shorts = [c for p, c in scored if any(x.startswith("too short") for x in p) and not any(x.startswith("too long") for x in p)]
+        if not shorts:
+            return None, 0
+        draft, cost = max(shorts, key=n), 0
+        for attempt in (1, 2):
+            prompt = (f"Verified facts:\n{facts}\n\nThis {duration}-second Short script has only {n(draft)} spoken words; it "
+                      f"must have about {target} (at least {word_limits(duration)[0]}). Rewrite it longer: add 3-4 sentences to the body "
+                      "using facts from the list it does not use yet. The hook must be 12 words or fewer. Keep the payoff. "
+                      f"Use only numbers from the facts.\n\nScript:\n{json.dumps(draft)}")
+            try:
+                res = llm.json(ctx.db, SYSTEM, prompt, SCHEMA)
+            except Exception as e:  # noqa: BLE001
+                ctx.log("warn", f"could not lengthen the short script: {e}")
+                return None, cost
+            cost += res.cost_usd
+            cands = res.data["candidates"]
+            ok = [c for c in cands if not check(c, facts, duration)]
+            if ok:
+                ctx.log("info", f"lengthened a short script to {n(ok[0])} words (try {attempt})")
+                return ok[0], cost
+            if cands:
+                draft = max(cands, key=n)
+        return None, cost
 
     def _expand(self, ctx: StageContext, llm, c: dict, facts: str, duration: int, target: int):
         """Small local models stop near the minimum length. If the chosen script is well

@@ -27,6 +27,9 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from auth import cookie_header  # noqa: E402
+
 REPO = Path(__file__).resolve().parent.parent
 OPS = REPO / "ops"
 LOG = OPS / "watchdog.log"
@@ -68,9 +71,22 @@ def run(*cmd, timeout=600):
         return 1, str(e)
 
 
+def compose_files():
+    """Same files setup used: base, 3D render mount (if present), native-Ollama override (if present)."""
+    files = ["docker-compose.yml"]
+    for extra in ("docker-compose.render3d.yml", "docker-compose.override.yml"):
+        if (REPO / extra).exists():
+            files.append(extra)
+    return [a for f in files for a in ("-f", f)]
+
+
+def compose(*args, timeout=600):
+    return run("docker", "compose", *compose_files(), *args, timeout=timeout)
+
+
 def http(method, url, body=None, timeout=20):
     data = json.dumps(body).encode() if body is not None else None
-    req = urllib.request.Request(url, data=data, method=method, headers={"Content-Type": "application/json"})
+    req = urllib.request.Request(url, data=data, method=method, headers={"Content-Type": "application/json", **cookie_header()})
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:
             raw = r.read().decode("utf-8-sig")
@@ -168,29 +184,43 @@ def ensure_native_ollama():
 
 
 def ensure_stack():
-    code, out = run("docker", "compose", "ps", "--format", "{{.Service}} {{.State}}")
+    code, out = compose("ps", "--format", "{{.Service}} {{.State}}")
     running = {l.split()[0] for l in out.splitlines() if l.endswith("running")}
     missing = {"db", "api", "worker", "web"} - running
     if missing:
         log(f"containers not running: {', '.join(sorted(missing))}; starting the stack")
-        code, out = run("docker", "compose", "up", "-d")
+        code, out = compose("up", "-d")
         if code:
             log(f"docker compose up failed: {out[-300:]}")
         time.sleep(20)
+
+
+def ensure_render_worker():
+    """Keep the native Blender worker running while Settings > Renderer is 3d (it falls back to 2D if not)."""
+    _, s = http("GET", f"{API}/settings")
+    if not s or (s.get("values", {}).get("renderer") or "2d") != "3d":
+        return
+    worker = REPO / "tools" / "blender" / "render_worker.py"
+    if not worker.exists() or subprocess.run(["pgrep", "-f", "render_worker.py.*--watch"],
+                                              capture_output=True).returncode == 0:
+        return
+    log("3D render worker is not running; starting it")
+    subprocess.Popen([sys.executable, str(worker), "--media", str(REPO / "media"), "--watch"],
+                     cwd=REPO, stdout=(OPS / "render_worker.log").open("a"), stderr=subprocess.STDOUT)
 
 
 def ensure_healthy():
     code, _ = http("GET", f"{API}/health")
     if code != 200:
         log(f"API health check failed ({code}); restarting api")
-        run("docker", "compose", "restart", "api")
+        compose("restart", "api")
         time.sleep(20)
     # The dashboard proxies /api to the api container; after an api restart it can
     # keep the old address and answer 502 ("bad API"). Restarting web fixes it.
     code, _ = http("GET", f"{WEB}/api/settings")
     if code != 200:
         log(f"dashboard cannot reach the API ({code}); restarting web")
-        run("docker", "compose", "restart", "web")
+        compose("restart", "web")
         time.sleep(5)
     return http("GET", f"{API}/health")[0] == 200
 
@@ -304,6 +334,7 @@ def check_once():
             ensure_stack()
             healthy = ensure_healthy()
             if healthy:
+                ensure_render_worker()
                 check_failures()
                 keep_videos_coming()
                 refresh_stats()

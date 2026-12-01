@@ -13,6 +13,9 @@ Writes ops/benchmark.md. Standard library only.
 import argparse, datetime as dt, json, sys, time, urllib.error, urllib.request
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from auth import cookie_header  # noqa: E402
+
 API = "http://localhost:8000/api"
 OUT = Path(__file__).resolve().parent / "benchmark.md"
 DONE = {"succeeded", "failed", "blocked", "cancelled", "awaiting_approval"}
@@ -20,7 +23,7 @@ DONE = {"succeeded", "failed", "blocked", "cancelled", "awaiting_approval"}
 
 def http(method, path, body=None):
     req = urllib.request.Request(API + path, method=method, data=json.dumps(body).encode() if body is not None else None,
-                                 headers={"Content-Type": "application/json"})
+                                 headers={"Content-Type": "application/json", **cookie_header()})
     try:
         with urllib.request.urlopen(req, timeout=30) as r:
             raw = r.read().decode("utf-8-sig")
