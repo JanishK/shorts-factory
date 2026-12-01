@@ -315,6 +315,7 @@ def keep_videos_coming():
     if auto:  # nobody reviews by hand, so the daily target is the brake (YouTube only takes ~6 uploads a day)
         today = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%d")
         made = sum(r["kind"] == "production" and str(r.get("created_at", ""))[:10] == today
+                   and r.get("status") in ("succeeded", "queued", "running", "awaiting_approval")  # failed/blocked don't count
                    for r in items(http("GET", f"{API}/pipeline-runs")[1]))
         if made >= int(vals.get("daily_video_target") or 0):
             return
