@@ -34,6 +34,12 @@ class Settings(BaseSettings):
 
     # Worker
     worker_poll_seconds: float = 2.0
+    # Parallel assembly-line caps (jobs of each lane running at once). Keep the
+    # heavy lanes at 1 on a 16 GB machine.
+    lane_llm_concurrency: int = 1
+    lane_render_concurrency: int = 1
+    lane_audio_concurrency: int = 1
+    lane_light_concurrency: int = 3
     worker_heartbeat_timeout_seconds: int = 30
 
     # AI. Default is Tier 1 (free/local): a local model served by Ollama.

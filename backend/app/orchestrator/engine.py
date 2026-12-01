@@ -41,7 +41,7 @@ from app.orchestrator.base import (
     StageResult,
     WaitForExternal,
 )
-from app.orchestrator.pipelines import APPROVAL_GATED_STAGES, MAX_REWORK_LOOPS, PIPELINES
+from app.orchestrator.pipelines import APPROVAL_GATED_STAGES, LANES, MAX_REWORK_LOOPS, PIPELINES
 from app.orchestrator.registry import REGISTRY
 
 log = logging.getLogger(__name__)
@@ -159,14 +159,29 @@ def approve_publishing(db: Session, run_id: int, actor: str) -> PipelineRun:
 # --------------------------------------------------------------------------- #
 # Worker side
 # --------------------------------------------------------------------------- #
-def claim_next(db: Session, worker_id: str) -> AgentExecution | None:
-    """Atomically claim one runnable stage. Commits the claim."""
+def lane_filter(lane: str):
+    """SQL condition selecting the stages that belong to `lane`."""
+    if lane == "light":
+        heavy = [s for name, stages in LANES.items() if name != "light" for s in stages]
+        return AgentExecution.stage.not_in(heavy)
+    return AgentExecution.stage.in_(LANES[lane])
+
+
+def claim_next(db: Session, worker_id: str, lane: str | None = None) -> AgentExecution | None:
+    """Atomically claim one runnable stage (of one lane, if given). Commits the claim.
+
+    Oldest run first, so videos already in flight finish before new ones start.
+    """
     now = utcnow()
     stmt = (
         select(AgentExecution)
         .where(AgentExecution.status.in_(CLAIMABLE_STATUSES))
         .where((AgentExecution.next_attempt_at.is_(None)) | (AgentExecution.next_attempt_at <= now))
-        .order_by(AgentExecution.id)
+    )
+    if lane is not None:
+        stmt = stmt.where(lane_filter(lane))
+    stmt = (
+        stmt.order_by(AgentExecution.pipeline_run_id, AgentExecution.id)
         .limit(1)
         .with_for_update(skip_locked=True)
     )

@@ -8,6 +8,11 @@ for var in ("ANTHROPIC_API_KEY", "YOUTUBE_API_KEY", "GOOGLE_OAUTH_CLIENT_ID", "G
 os.environ["LLM_PROVIDER"] = "ollama"
 os.environ["OLLAMA_BASE_URL"] = "http://127.0.0.1:9"  # nothing listens here: fast "unreachable"
 
+# Safety: the suite drops and truncates every table. Never let it touch a real database.
+_dbname = os.environ["DATABASE_URL"].rsplit("/", 1)[-1].split("?")[0]
+if "test" not in _dbname:
+    raise RuntimeError(f"Refusing to run tests against database '{_dbname}': its name must contain 'test'.")
+
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 from sqlalchemy import text  # noqa: E402

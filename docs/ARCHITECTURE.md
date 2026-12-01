@@ -127,3 +127,7 @@ shorts-factory/
         ├── components/         # UI kit, run list
         └── pages/              # 8 pages + run inspector
 ```
+
+## Assembly line (parallel lanes)
+
+The worker runs one thread per lane slot instead of one stage at a time. Each lane pulls its own next job from the Postgres queue as soon as it is free, oldest run first, so several videos are in flight at different stages. Lanes and default caps (jobs at once): `llm` 1 (research, strategist, scriptwriter, animation director, SEO, marketing), `render` 1 (video production), `audio` 1 (voiceover), `light` 3 (trend discovery, QC, publishing, analytics, improvement). Override with `LANE_LLM_CONCURRENCY`, `LANE_RENDER_CONCURRENCY`, `LANE_AUDIO_CONCURRENCY`, `LANE_LIGHT_CONCURRENCY`. Keep `llm` and `render` at 1 on a 16 GB machine. Retries, the approval gate, rework loops and the API are unchanged. Tests refuse to run unless the database name contains "test".
