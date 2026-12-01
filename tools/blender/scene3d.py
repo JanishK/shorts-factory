@@ -377,7 +377,7 @@ def build_scene(i, spec, P, dyn_out):
 
     if tpl == "big_number" and spec.get("number"):
         icon((0, 0, 5.2), 0.75)
-        num = text(spec["number"], 2.7, ma, root, (0, 0, 2.5), extrude=0.14)
+        num = text(spec["number"], min(2.7, 6.8 / (0.66 * max(4, len(spec["number"])))), ma, root, (0, 0, 2.5), extrude=0.14)
         shown = {"v": None}
 
         def dyn_num(t, local):
@@ -529,7 +529,7 @@ def main():
         dyn = []
         root = build_scene(i, s, P, dyn)
         kids = [root] + list(root.children_recursive)
-        built.append({"root": root, "dyn": dyn, "kids": kids})
+        built.append({"root": root, "dyn": dyn, "kids": kids, "fit": 1.0})
     state = {"i": None}
 
     def pose(tpl):
@@ -569,7 +569,7 @@ def main():
             sc = 0.0
         sc = max(sc, 0.001)
         b = built[i]
-        b["root"].scale = (sc,) * 3
+        b["root"].scale = (sc * b["fit"],) * 3
         b["root"].location = (0, 0, TARGET_Z + dz)
         for fn in b["dyn"]:
             fn(t, local)
@@ -655,20 +655,49 @@ def main():
         pass
 
 
+    def corners(o):
+        from mathutils import Vector
+        oe = o.evaluated_get(bpy.context.evaluated_depsgraph_get())
+        return [oe.matrix_world @ Vector(c) for c in oe.bound_box]
+
+    def rect(objs):
+        from bpy_extras.object_utils import world_to_camera_view
+        pts = [world_to_camera_view(SC, cam_o, c) for o in objs for c in corners(o)]
+        return (min(p.x for p in pts), min(p.y for p in pts), max(p.x for p in pts), max(p.y for p in pts)) if pts else None
+
+    dots = [o for o in dot.root.children_recursive if o.type == "MESH"]
+
+    def fit_scenes():
+        """Shrink any scene whose content would leave the safe area at some moment of its camera move,
+        so long phrases and wide icons stay in frame without anyone tuning the layout."""
+        for i, sp in enumerate(scenes):
+            span = sp["end_s"] - sp["start_s"]
+            times = [sp["start_s"] + 0.6 + k * max(0.0, span - 0.9) / 7 for k in range(8)]
+            content = [o for o in built[i]["kids"] if o.type in ("MESH", "FONT")]
+            for _ in range(12):
+                bad = False
+                for t in times:
+                    update(t)
+                    bpy.context.view_layer.update()
+                    r = rect(content)
+                    if r and (r[0] < 0.04 or r[2] > 0.96 or r[3] > 0.95):
+                        bad = True
+                        break
+                    if sp.get("template") != "mascot":  # keep clear of the mascot too
+                        dr = rect(dots)
+                        if any((o_r := rect([o])) and dr[0] < o_r[2] and o_r[0] < dr[2] and dr[1] < o_r[3] and o_r[1] < dr[3] for o in content):
+                            bad = True
+                            break
+                if not bad:
+                    break
+                built[i]["fit"] *= 0.93
+
     def preflight():
         """Check the scene before the long render: timeline report, four preview stills, and automatic
         checks for objects floating, sinking, overlapping, leaving the frame or facing the wrong way."""
         from bpy_extras.object_utils import world_to_camera_view
         from mathutils import Vector
         issues = []
-
-        def corners(o):
-            oe = o.evaluated_get(bpy.context.evaluated_depsgraph_get())
-            return [oe.matrix_world @ Vector(c) for c in oe.bound_box]
-
-        def rect(objs):
-            pts = [world_to_camera_view(SC, cam_o, c) for o in objs for c in corners(o)]
-            return (min(p.x for p in pts), min(p.y for p in pts), max(p.x for p in pts), max(p.y for p in pts)) if pts else None
 
         def at(t):
             SC.frame_set(int(round(t * fps)))
@@ -748,6 +777,7 @@ def main():
             json.dump(report, open(args["report"], "w"), indent=1)
         return report
 
+    fit_scenes()
     if args["verify"]:
         rep = preflight()
         print("PREFLIGHT", "OK" if rep["ok"] else "FAILED: " + "; ".join(rep["issues"][:6]))
