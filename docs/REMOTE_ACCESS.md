@@ -6,7 +6,19 @@ so **production stays on your computer** and Cloudflare only gives you a secure,
 The dashboard is reachable from your phone whenever the computer is on and awake. If the computer is off, the site is
 off. A truly always-on host would need a paid server (not in the Tier 1 free plan).
 
-## Set up the tunnel (free, ~10 minutes, no router changes)
+## Free options with no domain
+**A. Tailscale (recommended: free, private, stable address, no domain).** Only your own devices can reach it.
+1. Install Tailscale on the computer and on your phone (free Personal plan), sign in with the same account on both.
+2. In the Tailscale admin console > DNS, enable MagicDNS and HTTPS certificates.
+3. On the computer run `tailscale serve --bg 8080`. It prints a permanent address like `https://<computer>.<tailnet>.ts.net`.
+4. In `.env` set `DASHBOARD_PASSWORD=<long password>` and `DASHBOARD_URL=<that address>`, then `docker compose up -d`.
+5. Open the address on your phone (Tailscale app connected). Add to Home Screen.
+
+**B. Cloudflare quick tunnel (no account at all, but public and the address changes on every restart).**
+`docker compose --profile quick up -d`, then `docker compose logs cloudflared-quick` and look for the `https://....trycloudflare.com` line.
+Anyone with the link can reach the login page, so set a long `DASHBOARD_PASSWORD` first. Good for trying it out, not for daily use.
+
+## Set up the tunnel with your own domain (free software, ~10 minutes, no router changes)
 1. Free Cloudflare account, plus a domain added to it (about $10/yr; the only cost). No domain? Use a quick tunnel
    for testing: `docker run --rm cloudflare/cloudflared tunnel --url http://host.docker.internal:8080` prints a temporary
    random `https://*.trycloudflare.com` address (changes each run, not for daily use).
