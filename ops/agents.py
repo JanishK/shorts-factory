@@ -2,17 +2,17 @@
 
 The agents themselves are Python modules in backend/app/agents/ and run inside the
 Docker worker. This script starts their pipelines and reads results through the API,
-so it works from PowerShell on the laptop. Standard library only.
+so it works from PowerShell or a Mac terminal. Standard library only.
 
-    python ops\\agents.py list                  the agents and the file each lives in
-    python ops\\agents.py status                stack health, videos, recent runs
-    python ops\\agents.py errors                failed or blocked stages, with the error
-    python ops\\agents.py discover              trend discovery -> research -> strategist
-    python ops\\agents.py produce [IDEA_ID]     script -> animation -> voice -> video -> QC -> SEO
+    python ops/agents.py list                  the agents and the file each lives in
+    python ops/agents.py status                stack health, videos, recent runs
+    python ops/agents.py errors                failed or blocked stages, with the error
+    python ops/agents.py discover              trend discovery -> research -> strategist
+    python ops/agents.py produce [IDEA_ID]     script -> animation -> voice -> video -> QC -> SEO
                                                 (best proposed idea if no id; stops at the approval gate)
-    python ops\\agents.py analytics             fetch YouTube stats and run the improvement agent
-    python ops\\agents.py run RUN_ID            one run, stage by stage
-    python ops\\agents.py retry EXECUTION_ID    retry a failed stage
+    python ops/agents.py analytics             fetch YouTube stats and run the improvement agent
+    python ops/agents.py run RUN_ID            one run, stage by stage
+    python ops/agents.py retry EXECUTION_ID    retry a failed stage
 """
 import json
 import sys
@@ -49,7 +49,7 @@ def http(method, path, body=None):
     except urllib.error.HTTPError as e:
         sys.exit(f"API error {e.code}: {e.read().decode(errors='replace')[:300]}")
     except (urllib.error.URLError, OSError) as e:
-        sys.exit(f"Cannot reach the API at {API} ({e}). Is Docker running? Try: python ops\\watchdog.py --once")
+        sys.exit(f"Cannot reach the API at {API} ({e}). Is Docker running? Try: python ops/watchdog.py --once")
 
 
 def items(x):
@@ -58,7 +58,7 @@ def items(x):
 
 def start(kind, **extra):
     r = http("POST", "/pipeline-runs", {"kind": kind, **extra})
-    print(f"started {kind} run {r['id']}. Follow it with: python ops\\agents.py run {r['id']}")
+    print(f"started {kind} run {r['id']}. Follow it with: python ops/agents.py run {r['id']}")
 
 
 def show_run(run_id):
@@ -95,7 +95,7 @@ def main(argv):
         else:
             ideas = [i for i in http("GET", "/ideas") if i["status"] == "proposed" and not i.get("needs_longer_format")]
             if not ideas:
-                sys.exit("no proposed ideas; run: python ops\\agents.py discover")
+                sys.exit("no proposed ideas; run: python ops/agents.py discover")
             idea = max(ideas, key=lambda i: i.get("score_total") or 0)["id"]
         http("POST", f"/ideas/{idea}/decision", {"decision": "approved", "note": "Started from ops/agents.py"})
         start("production", video_idea_id=idea)

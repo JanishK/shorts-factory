@@ -37,16 +37,22 @@ Anyone with the link can reach the login page, so set a long `DASHBOARD_PASSWORD
 Open the address on your phone and "Add to Home Screen": it installs like an app (the dashboard has a web manifest).
 Keep the computer awake (power settings) and Docker set to start at login. The `watchdog` script restarts things on Windows.
 
-## Mac
-Yes, it runs on a Mac. All images in `docker-compose.yml` (postgres, ollama, nginx, node, python) have arm64 builds, so
-Apple Silicon works.
-1. Install Docker Desktop for Mac, then `python3 scripts/setup.py`.
-2. Faster LLM: Docker on a Mac cannot use the GPU. Install Ollama natively (`brew install ollama`, `ollama pull qwen2.5:7b`),
-   set `OLLAMA_BASE_URL=http://host.docker.internal:11434` in `.env` and stop the `ollama` container
-   (`docker compose up -d --scale ollama=0`).
-3. Stop the Mac sleeping: `caffeinate -s` or System Settings > Battery > prevent sleep when on power.
-4. `ops/watchdog.py` is Windows-only at the moment (Docker Desktop path, tasklist, PowerShell toasts, Startup folder).
-   A launchd version is planned after the 3D/Blender work merges. Until then Docker's "start at login" plus `restart: unless-stopped` covers most of it.
-5. Blender 3D step (in progress) has native macOS builds; it will be run via the container so no Mac install is expected.
+## Mac (full setup, can be the main machine)
+Yes, everything runs on a Mac, Apple Silicon included. Every image in `docker-compose.yml` has an arm64 build.
+```
+git clone https://github.com/janishk/shorts-factory && cd shorts-factory
+python3 scripts/setup.py          # checks Docker, writes .env, installs native Ollama via Homebrew, starts the stack
+python3 ops/watchdog.py --install # launchd agent: starts at login, restarts if it dies, keeps the Mac awake
+```
+Prerequisites: Docker Desktop for Mac (tick "Start Docker Desktop when you sign in") and, for a smooth setup, Homebrew.
+- **Ollama runs natively**, not in Docker, because Docker on a Mac cannot use the GPU. `setup.py` handles this
+  (sets `OLLAMA_BASE_URL=http://host.docker.internal:11434`, disables the container). The watchdog restarts it if it stops.
+- **Stays awake:** the launchd agent runs the watchdog under `caffeinate`, so the Mac won't sleep on power. Closing the lid
+  on a MacBook still sleeps it unless an external display is attached; leave the lid open for 24/7.
+- **Remote access:** Tailscale or the Cloudflare tunnel above work the same on a Mac (`brew install tailscale`, or the App Store app).
+- **RAM:** 16 GB is comfortable; 8 GB works with `qwen2.5:7b` but give Docker Desktop about 4 GB (Settings > Resources) and keep one video in production at a time.
+- **Blender (3D step):** the 3D work is being built in a separate thread. It will use a configurable `BLENDER_BIN`
+  and prefer running inside the container; on a Mac you would otherwise `brew install --cask blender`.
+- Logs: `ops/status.md`, `ops/watchdog.log`, `ops/launchd.err.log`. Remove autostart: `launchctl unload ~/Library/LaunchAgents/com.shortsfactory.watchdog.plist`.
 
-Do not run the same stack on both machines against the same YouTube account at once (double uploads). Pick one producer.
+Do not run the same stack on two machines against the same YouTube account at once (double uploads). Pick one producer.

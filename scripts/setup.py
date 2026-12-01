@@ -25,6 +25,24 @@ def set_env(text: str, key: str, value: str) -> str:
     return "\n".join(lines) + "\n"
 
 
+def setup_mac_ollama() -> None:
+    """Docker on a Mac cannot use the GPU, so run Ollama natively and skip the container."""
+    if not shutil.which("ollama") and shutil.which("brew"):
+        print("Installing Ollama with Homebrew...")
+        sh("brew", "install", "ollama", check=False)
+    if not shutil.which("ollama"):
+        print("Ollama not found. Install it from https://ollama.com/download or `brew install ollama`, then re-run. "
+              "Continuing with the (slower, CPU-only) Ollama container.")
+        return
+    if subprocess.run(["curl", "-sf", "http://localhost:11434/api/tags"], capture_output=True).returncode != 0:
+        subprocess.Popen(["ollama", "serve"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        import time; time.sleep(5)
+    ENV.write_text(set_env(ENV.read_text(), "OLLAMA_BASE_URL", "http://host.docker.internal:11434"))
+    (ROOT / "docker-compose.override.yml").write_text('services:\n  ollama:\n    profiles: ["container-ollama"]\n')
+    sh("ollama", "pull", "qwen2.5:7b", check=False)
+    print("Using native Ollama (GPU accelerated).")
+
+
 def main() -> int:
     remote = "--remote" in sys.argv
     if not shutil.which("docker"):
@@ -44,13 +62,12 @@ def main() -> int:
     if remote and "TUNNEL_TOKEN=" in env and not [l for l in env.splitlines() if l.startswith("TUNNEL_TOKEN=") and l.split("=", 1)[1].strip()]:
         print("Remote mode needs TUNNEL_TOKEN in .env (see docs/REMOTE_ACCESS.md). Starting locally only.")
         remote = False
-    mac_arm = platform.system() == "Darwin" and platform.machine() == "arm64"
     if platform.system() == "Darwin":
-        print("Mac tip: for speed run Ollama natively (brew install ollama) and set "
-              "OLLAMA_BASE_URL=http://host.docker.internal:11434 in .env; see docs/REMOTE_ACCESS.md." + (" (Apple Silicon detected.)" if mac_arm else ""))
+        setup_mac_ollama()
     cmd = ["docker", "compose"] + (["--profile", "remote"] if remote else []) + ["up", "-d", "--build"]
     sh(*cmd)
     print("\nDashboard: http://localhost:8080")
+    print("Keep it running unattended:  python ops/watchdog.py --install")
     return 0
 
 

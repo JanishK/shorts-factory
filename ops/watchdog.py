@@ -1,4 +1,4 @@
-"""Keeps the Shorts Factory running on a Windows laptop without anyone watching.
+"""Keeps the Shorts Factory running on a Windows laptop or a Mac without anyone watching.
 
 Every few minutes it:
   1. Makes sure Docker Desktop is running (clearing its stale socket files first,
@@ -13,7 +13,8 @@ Every few minutes it:
 Standard library only. Run from the repo folder:
     python ops\\watchdog.py              run forever
     python ops\\watchdog.py --once       one check, then exit
-    python ops\\watchdog.py --install    also start it automatically at logon
+    python ops/watchdog.py --install    also start it automatically at logon (Startup folder on
+                                         Windows, a launchd agent on macOS that also keeps the Mac awake)
 """
 import argparse
 import datetime as dt
@@ -32,8 +33,13 @@ LOG = OPS / "watchdog.log"
 STATUS = OPS / "status.md"
 API = "http://localhost:8000/api"
 WEB = "http://localhost:8080"
+IS_WIN, IS_MAC = sys.platform == "win32", sys.platform == "darwin"
 DOCKER_EXE = Path(r"C:\Program Files\Docker\Docker\Docker Desktop.exe")
+DOCKER_APP = Path("/Applications/Docker.app")
 LOCALAPPDATA = Path(os.environ.get("LOCALAPPDATA", ""))
+if IS_MAC:  # launchd starts us with a bare PATH; add where docker, ollama and blender live
+    os.environ["PATH"] = os.pathsep.join(["/opt/homebrew/bin", "/usr/local/bin",
+                                          str(DOCKER_APP / "Contents/Resources/bin"), os.environ.get("PATH", "")])
 
 TARGET = int(os.environ.get("WATCHDOG_TARGET", "4"))         # videos awaiting approval to keep ready
 CHECK_EVERY_S = int(os.environ.get("WATCHDOG_INTERVAL", "300"))
@@ -104,16 +110,30 @@ def clear_stale_docker_files():
             pass
 
 
-def ensure_docker():
-    if docker_up():
+def start_docker_desktop():
+    if IS_MAC:
+        if run("pgrep", "-f", "Docker Desktop")[0] == 0:
+            return True  # already starting
+        if not DOCKER_APP.exists():
+            log(f"Docker Desktop not found at {DOCKER_APP}")
+            return False
+        run("open", "-a", "Docker")
         return True
-    log("Docker is not running; starting it")
     if run("tasklist", "/FI", "IMAGENAME eq Docker Desktop.exe")[1].count("Docker Desktop.exe") == 0:
         clear_stale_docker_files()
         if not DOCKER_EXE.exists():
             log(f"Docker Desktop not found at {DOCKER_EXE}")
             return False
         subprocess.Popen([str(DOCKER_EXE)], cwd=str(DOCKER_EXE.parent))
+    return True
+
+
+def ensure_docker():
+    if docker_up():
+        return True
+    log("Docker is not running; starting it")
+    if not start_docker_desktop():
+        return False
     for _ in range(36):  # up to 6 minutes
         time.sleep(10)
         if docker_up():
@@ -121,6 +141,30 @@ def ensure_docker():
             return True
     log("Docker did not start within 6 minutes")
     return False
+
+
+def env_value(key):
+    try:
+        for ln in (REPO / ".env").read_text(encoding="utf-8").splitlines():
+            if ln.split("=", 1)[0].strip() == key:
+                return ln.split("=", 1)[1].strip()
+    except OSError:
+        pass
+    return os.environ.get(key, "")
+
+
+def ensure_native_ollama():
+    """Mac setup runs Ollama natively (it can use the GPU; Docker on a Mac cannot). Keep it running."""
+    if "host.docker.internal" not in env_value("OLLAMA_BASE_URL"):
+        return
+    if http("GET", "http://localhost:11434/api/tags", timeout=5)[0] == 200:
+        return
+    log("native Ollama is not answering; starting it")
+    if IS_MAC and (Path("/Applications/Ollama.app").exists()):
+        run("open", "-a", "Ollama")
+    else:
+        subprocess.Popen(["ollama", "serve"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    time.sleep(8)
 
 
 def ensure_stack():
@@ -222,7 +266,11 @@ def alert(msg):
     log(f"ALERT: {msg}")
     with ALERTS.open("a", encoding="utf-8") as f:
         f.write(f"- {dt.datetime.now():%Y-%m-%d %H:%M} {msg}\n")
-    safe = msg.replace("'", "").replace('"', "")[:200]
+    safe = msg.replace("'", "").replace('"', "").replace("\\", "")[:200]
+    if not IS_WIN:
+        if IS_MAC:
+            run("osascript", "-e", f'display notification "{safe}" with title "Shorts Factory problem"', timeout=15)
+        return
     ps = ("Add-Type -AssemblyName System.Windows.Forms;$n=New-Object System.Windows.Forms.NotifyIcon;"
           "$n.Icon=[System.Drawing.SystemIcons]::Warning;$n.Visible=$true;"
           f"$n.ShowBalloonTip(15000,'Shorts Factory problem','{safe}','Warning');Start-Sleep 16;$n.Dispose()")
@@ -244,13 +292,14 @@ def check_failures():
     for rid in sorted(set(bad) - seen):
         r = bad[rid]
         alert(f"{r['kind']} run {rid} {r['status']}: {str(r.get('error') or '')[:150]}"
-              f" (details: python ops\\agents.py run {rid})")
+              f" (details: python ops/agents.py run {rid})")
         seen.add(rid)
 
 
 def check_once():
     healthy = False
     try:
+        ensure_native_ollama()
         if ensure_docker():
             ensure_stack()
             healthy = ensure_healthy()
@@ -267,8 +316,30 @@ def check_once():
     write_status(healthy)
 
 
+def install_mac():
+    """launchd agent: start at login, restart if it dies, and keep the Mac awake while it runs."""
+    import plistlib
+    label = "com.shortsfactory.watchdog"
+    plist = Path.home() / "Library" / "LaunchAgents" / f"{label}.plist"
+    plist.parent.mkdir(parents=True, exist_ok=True)
+    data = {"Label": label,
+            "ProgramArguments": ["/usr/bin/caffeinate", "-i", "-s", sys.executable, str(Path(__file__).resolve())],
+            "WorkingDirectory": str(REPO), "RunAtLoad": True, "KeepAlive": True,
+            "StandardOutPath": str(OPS / "launchd.out.log"), "StandardErrorPath": str(OPS / "launchd.err.log")}
+    plist.write_bytes(plistlib.dumps(data))
+    run("launchctl", "unload", str(plist))
+    if not any(a == "--no-start" for a in sys.argv):
+        code, out = run("launchctl", "load", "-w", str(plist))
+        print(out or "Started it now as well. Status: ops/status.md")
+    print(f"Installed: starts at every login and restarts if it stops ({plist}). Remove with: launchctl unload {plist}")
+    print("Also set Docker Desktop > Settings > General > 'Start Docker Desktop when you sign in'.")
+    return 0
+
+
 def install():
-    """Start at logon via the user's Startup folder (no admin rights needed)."""
+    """Start at logon: launchd on a Mac, the user's Startup folder on Windows (no admin rights needed)."""
+    if IS_MAC:
+        return install_mac()
     exe = Path(sys.executable)
     pyw = exe.with_name("pythonw.exe")
     exe = pyw if pyw.exists() else exe
@@ -279,7 +350,7 @@ def install():
     print(f"Installed: the watchdog will start every time you log in ({launcher}).")
     if not any(a == "--no-start" for a in sys.argv):
         subprocess.Popen(["cmd", "/c", str(launcher)], creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-        print("Started it now as well. Status: ops\\status.md")
+        print("Started it now as well. Status: ops/status.md")
     return 0
 
 

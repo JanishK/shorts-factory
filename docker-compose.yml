@@ -32,7 +32,7 @@ services:
       DATABASE_URL: postgresql+psycopg://shorts:${POSTGRES_PASSWORD:-shorts}@db:5432/shorts
       MEDIA_ROOT: /app/media
       PIPER_VOICES_DIR: /app/media/voices
-      OLLAMA_BASE_URL: http://ollama:11434
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://ollama:11434}
     volumes: [media:/app/media]
     depends_on:
       db: { condition: service_healthy }
@@ -50,7 +50,7 @@ services:
       DATABASE_URL: postgresql+psycopg://shorts:${POSTGRES_PASSWORD:-shorts}@db:5432/shorts
       MEDIA_ROOT: /app/media
       PIPER_VOICES_DIR: /app/media/voices
-      OLLAMA_BASE_URL: http://ollama:11434
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://ollama:11434}
     volumes: [media:/app/media]
     depends_on:
       api: { condition: service_healthy }  # api runs the migrations first
