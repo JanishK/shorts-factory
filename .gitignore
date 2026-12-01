@@ -13,6 +13,7 @@ dist/
 ops/status.md
 ops/watchdog.log
 ops/alerts.md
+ops/watchdog_state.json
 docker-compose.override.yml
 ops/launchd.*.log
 ops/benchmark.md

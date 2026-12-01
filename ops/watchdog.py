@@ -51,6 +51,26 @@ ANALYTICS_EVERY_S = 60 * 60
 ACTIVE = {"queued", "running", "retrying", "waiting"}
 
 state = {"last_discovery": 0.0, "last_analytics": 0.0, "events": []}
+STATE_FILE = OPS / "watchdog_state.json"
+SAVED = ("last_discovery", "last_analytics")  # kept across restarts: every start would otherwise run a topic search and a stats refresh
+
+
+def load_state():
+    """A watchdog that keeps crashing and being restarted (launchd does that) must not start a run on every start."""
+    try:
+        saved = json.loads(STATE_FILE.read_text(encoding="utf-8"))
+        for key in SAVED:
+            if 0 < float(saved.get(key, 0)) <= time.time():  # a time in the future is ignored
+                state[key] = float(saved[key])
+    except (OSError, ValueError, TypeError, AttributeError):
+        pass
+
+
+def save_state():
+    try:
+        STATE_FILE.write_text(json.dumps({k: state[k] for k in SAVED}), encoding="utf-8")
+    except OSError:
+        pass
 
 
 def log(msg):
@@ -331,6 +351,7 @@ def keep_videos_coming():
         return
     if time.time() - state["last_discovery"] >= DISCOVERY_EVERY_S and not runs_active("discovery"):
         state["last_discovery"] = time.time()
+        save_state()
         code, r = http("POST", f"{API}/pipeline-runs", {"kind": "discovery"})
         log(f"no ideas left; topic search started (run {r and r.get('id')})")
 
@@ -363,6 +384,7 @@ def refresh_stats():
     if time.time() - state["last_analytics"] < ANALYTICS_EVERY_S or runs_active("analytics"):
         return
     state["last_analytics"] = time.time()
+    save_state()
     code, r = http("POST", f"{API}/pipeline-runs", {"kind": "analytics"})
     log(f"stats refresh started (run {r and r.get('id')})" if code < 300 else f"stats refresh failed to start ({code})")
 
@@ -503,6 +525,7 @@ def main():
     OPS.mkdir(exist_ok=True)
     if a.install:
         sys.exit(install())
+    load_state()
     log(f"watchdog started (target {TARGET}, every {CHECK_EVERY_S}s)")
     while True:
         check_once()

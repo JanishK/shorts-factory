@@ -112,3 +112,14 @@ Chosen by Janish on 28 Nov 2026 after the local 7B model kept writing scripts of
 - **Why 12 hours:** the limits lift on their own (quota at midnight Pacific, the channel cap about a day after the uploads that
   filled it), and a refused YouTube upload may still be charged against quota.
 - **Not retried:** `not_connected`, `disabled` and `not_implemented` stages need a person; they stay blocked.
+
+## The watchdog remembers its timers across restarts (2026-12-01)
+
+- **Why:** `last_discovery` and `last_analytics` lived only in memory, so every start of the watchdog began with a topic search
+  and a stats refresh. On 2026-12-01 the Mac's project folder sat on iCloud Desktop; macOS evicted files and reads failed with
+  `OSError: Resource deadlock avoided`, which crashed the watchdog and launchd restarted it 83 times in about three hours. Each
+  restart started one analytics run: 86 pointless runs, and the Ollama and Docker load that comes with them.
+- **How:** both timestamps are saved to `ops/watchdog_state.json` (git-ignored) when a run is started and loaded at startup
+  (a time in the future, a missing or a corrupt file is ignored). A restart loop now starts no extra runs.
+- **Not changed:** the checks themselves still run on every start. The cause on the Mac was fixed by moving the project out of
+  iCloud (a plain folder in the home directory); keep the project, `media/` and `node_modules` out of Desktop and Documents.
