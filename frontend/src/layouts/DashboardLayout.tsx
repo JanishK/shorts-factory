@@ -41,7 +41,7 @@ export default function DashboardLayout(): ReactNode {
       </AnimatePresence>
       <div className="min-w-0 flex-1">
         <Topbar onMenu={() => setDrawer(true)} />
-        <main id="main" className="mx-auto max-w-[1280px] px-4 pb-[max(3rem,env(safe-area-inset-bottom))] pt-6 sm:px-8 sm:pt-10">
+        <main id="main" className="mx-auto max-w-[1680px] px-4 pb-[max(3rem,env(safe-area-inset-bottom))] pt-6 sm:px-8 sm:pt-10">
           <Suspense fallback={<PageSkeleton />}>
             <motion.div key={loc.pathname} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.25, ease: [0.2, 0.8, 0.2, 1] }}>
               <Outlet />
