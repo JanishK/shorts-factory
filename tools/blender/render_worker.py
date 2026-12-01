@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Renders the pipeline's queued 3D Shorts with Blender. Windows, macOS and Linux; standard library only.
+"""Renders the pipeline's queued 3D Shorts with Three.js (default) or Blender. Windows, macOS and Linux; standard library only.
 
     python tools/blender/render_worker.py --media ./media            render everything queued, then exit
     python tools/blender/render_worker.py --media ./media --watch    keep waiting for new jobs
@@ -26,6 +26,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 SCENE_SCRIPT = HERE / "scene3d.py"
+THREEJS_DIR = HERE.parent / "threejs"
 TASK = "ShortsFactory3D"
 BLENDER_ZIP = "https://download.blender.org/release/Blender4.2/blender-4.2.23-windows-x64.zip"
 SYSTEM = platform.system()
@@ -62,12 +63,15 @@ def alert(msg: str) -> None:
         pass
 
 
-def render_job(blender: str, job: Path, done: Path, engine: str, samples: int, timeout: int, verify: bool = True) -> bool:
+def render_job(blender: str, job: Path, done: Path, engine: str, samples: int, timeout: int, verify: bool = True, backend: str = "blender") -> bool:
     key = job.stem
     out, part, err = done / f"{key}.mp4", done / f"{key}.part.mp4", done / f"{key}.error"
     report = done / f"{key}.report.json"
-    cmd = [blender, "-b", "--factory-startup", "-P", str(SCENE_SCRIPT), "--", "--job", str(job), "--output", str(part),
-           "--engine", engine, "--samples", str(samples)]
+    if backend == "threejs":  # `blender` holds the node executable here
+        cmd = [blender, str(THREEJS_DIR / "render.mjs"), "--job", str(job), "--output", str(part)]
+    else:
+        cmd = [blender, "-b", "--factory-startup", "-P", str(SCENE_SCRIPT), "--", "--job", str(job), "--output", str(part),
+               "--engine", engine, "--samples", str(samples)]
     progress = done / f"{key}.progress.json"
     cmd += ["--progress", str(progress)]
     if verify:  # checks the scene and saves 4 preview stills (camera, front, 3/4, side) before the long render
@@ -79,7 +83,7 @@ def render_job(blender: str, job: Path, done: Path, engine: str, samples: int, t
         log = (res.stdout or "") + (res.stderr or "")
         ok = res.returncode == 0 and part.exists() and part.stat().st_size > 0
     except subprocess.TimeoutExpired:
-        ok, log = False, f"Blender took longer than {timeout // 60} minutes"
+        ok, log = False, f"The renderer took longer than {timeout // 60} minutes"
     progress.unlink(missing_ok=True)
     if ok:
         part.replace(out)
@@ -93,13 +97,13 @@ def render_job(blender: str, job: Path, done: Path, engine: str, samples: int, t
             why = "Preflight check failed: " + "; ".join(json.loads(report.read_text()).get("issues", [])[:5])
         except ValueError:
             pass
-    err.write_text(why or "\n".join(log.strip().splitlines()[-15:]) or "Blender failed")
+    err.write_text(why or "\n".join(log.strip().splitlines()[-15:]) or "3D render failed")
     alert(f"3D render {key[:8]} failed, the Short will use the 2D renderer. {err.read_text()[:200]}")
     print(f"[3d] FAILED {key}; see {err}", flush=True)
     return False
 
 
-def process(media: Path, blender: str, engine: str, samples: int, timeout: int, verify: bool = True) -> int:
+def process(media: Path, blender: str, engine: str, samples: int, timeout: int, verify: bool = True, backend: str = "blender") -> int:
     jobs, done = media / "render3d" / "jobs", media / "render3d" / "done"
     done.mkdir(parents=True, exist_ok=True)
     lock = media / "render3d" / ".lock"
@@ -114,7 +118,7 @@ def process(media: Path, blender: str, engine: str, samples: int, timeout: int, 
             if (done / f"{job.stem}.mp4").exists() or (done / f"{job.stem}.error").exists():
                 continue
             lock.touch()
-            n += render_job(blender, job, done, engine, samples, timeout, verify)
+            n += render_job(blender, job, done, engine, samples, timeout, verify, backend)
     finally:
         lock.unlink(missing_ok=True)
     return n
@@ -136,9 +140,26 @@ def install_blender() -> str | None:
     return find_blender()
 
 
-def schedule(media: Path, blender: str, at: str) -> str:
+def find_node() -> str | None:
+    return shutil.which("node") or next((p for p in ("/opt/homebrew/bin/node", "/usr/local/bin/node") if Path(p).exists()), None)
+
+
+def setup_threejs() -> str | None:
+    """Install the Three.js renderer's packages and its Chromium (free, about 150 MB). Returns the node path."""
+    node = find_node()
+    npm = shutil.which("npm") or str(Path(node).with_name("npm")) if node else None
+    if not node or not npm or not Path(npm).exists():
+        return None
+    subprocess.run([npm, "ci", "--no-audit", "--no-fund"], cwd=THREEJS_DIR, check=True)
+    subprocess.run([node, "node_modules/playwright/cli.js", "install", "chromium"], cwd=THREEJS_DIR, check=True)
+    return node
+
+
+def schedule(media: Path, blender: str, at: str, backend: str = "blender") -> str:
     hh, mm = at.split(":")
-    cmd = [sys.executable, str(Path(__file__).resolve()), "--media", str(media), "--blender", blender]
+    cmd = [sys.executable, str(Path(__file__).resolve()), "--media", str(media), "--backend", backend]
+    if backend == "blender":
+        cmd += ["--blender", blender]
     if SYSTEM == "Windows":
         tr = " ".join(f'"{c}"' for c in cmd)
         subprocess.run(["schtasks", "/Create", "/F", "/SC", "DAILY", "/ST", at, "/TN", TASK, "/TR", tr], check=True)
@@ -168,6 +189,8 @@ def schedule(media: Path, blender: str, at: str) -> str:
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--media", default=os.environ.get("MEDIA_DIR", "./media"), help="the pipeline's media folder")
+    ap.add_argument("--backend", default="threejs", choices=["threejs", "blender"],
+                    help="threejs (default: Node + headless Chromium, free, fast) or blender (kept as an alternative)")
     ap.add_argument("--blender", help="path to the Blender executable (or set BLENDER_BIN)")
     ap.add_argument("--engine", default="EEVEE", choices=["EEVEE", "CYCLES"])
     ap.add_argument("--samples", type=int, default=16)
@@ -178,6 +201,25 @@ def main() -> int:
     ap.add_argument("--at", default="01:00", help="nightly run time for --setup (24h HH:MM)")
     a = ap.parse_args()
     media = Path(a.media).resolve()
+    if a.backend == "threejs":
+        node = find_node()
+        if a.setup:
+            node = setup_threejs() if node else None
+            if not node:
+                print("Node.js was not found. Install it (macOS: brew install node; Windows: https://nodejs.org), then run this again.")
+                return 1
+            print(f"[setup] Three.js renderer ready (node: {node})")
+            print(f"[setup] scheduled: {schedule(media, node, a.at, 'threejs')}")
+            print(f"[setup] media folder: {media}\n[setup] next: in the dashboard, Settings > Renderer > 3d")
+            return 0
+        if not node or not (THREEJS_DIR / "node_modules").exists():
+            print("Three.js renderer is not set up. Run with --setup first.")
+            return 1
+        while True:
+            process(media, node, a.engine, a.samples, a.timeout_min * 60, not a.no_verify, "threejs")
+            if not a.watch:
+                return 0
+            time.sleep(60)
     blender = find_blender(a.blender)
     if a.setup:
         blender = blender or install_blender()
@@ -186,7 +228,7 @@ def main() -> int:
                   "Install it from https://www.blender.org/download/ (macOS: brew install --cask blender), then run this again.")
             return 1
         print(f"[setup] Blender: {blender}")
-        print(f"[setup] scheduled: {schedule(media, blender, a.at)}")
+        print(f"[setup] scheduled: {schedule(media, blender, a.at, 'blender')}")
         print(f"[setup] media folder: {media}\n[setup] next: in the dashboard, Settings > Renderer > 3d")
         return 0
     if not blender:

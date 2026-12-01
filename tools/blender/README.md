@@ -1,4 +1,6 @@
-# 3D Shorts with Blender
+# 3D Shorts with Blender (alternative renderer)
+
+> The default 3D renderer is now Three.js (`tools/threejs/`, faster, no Blender needed). Use this one with `--backend blender`.
 
 Optional, free, runs on your own computer (Mac, Windows or Linux). The pipeline queues a render job for each
 Short; this worker renders it with Blender (EEVEE: Metal on a Mac) and the pipeline adds captions and audio.
