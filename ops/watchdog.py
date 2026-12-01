@@ -210,6 +210,44 @@ def write_status(healthy):
     STATUS.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
+ALERTS = OPS / "alerts.md"
+
+
+def alert(msg):
+    """Record a problem in ops/alerts.md and show a Windows notification (same message at most hourly)."""
+    last = state.setdefault("last_alert", {})
+    if time.time() - last.get(msg, 0) < 3600:
+        return
+    last[msg] = time.time()
+    log(f"ALERT: {msg}")
+    with ALERTS.open("a", encoding="utf-8") as f:
+        f.write(f"- {dt.datetime.now():%Y-%m-%d %H:%M} {msg}\n")
+    safe = msg.replace("'", "").replace('"', "")[:200]
+    ps = ("Add-Type -AssemblyName System.Windows.Forms;$n=New-Object System.Windows.Forms.NotifyIcon;"
+          "$n.Icon=[System.Drawing.SystemIcons]::Warning;$n.Visible=$true;"
+          f"$n.ShowBalloonTip(15000,'Shorts Factory problem','{safe}','Warning');Start-Sleep 16;$n.Dispose()")
+    try:
+        subprocess.Popen(["powershell", "-NoProfile", "-WindowStyle", "Hidden", "-Command", ps],
+                         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    except OSError:
+        pass
+
+
+def check_failures():
+    """Alert once for each run that newly failed or got blocked."""
+    seen = state.setdefault("alerted", None)
+    bad = {r["id"]: r for r in items(http("GET", f"{API}/pipeline-runs")[1])[:40]
+           if r["status"] in ("failed", "blocked")}
+    if seen is None:  # first check: don't alert for old failures
+        state["alerted"] = set(bad)
+        return
+    for rid in sorted(set(bad) - seen):
+        r = bad[rid]
+        alert(f"{r['kind']} run {rid} {r['status']}: {str(r.get('error') or '')[:150]}"
+              f" (details: python ops\\agents.py run {rid})")
+        seen.add(rid)
+
+
 def check_once():
     healthy = False
     try:
@@ -217,10 +255,15 @@ def check_once():
             ensure_stack()
             healthy = ensure_healthy()
             if healthy:
+                check_failures()
                 keep_videos_coming()
                 refresh_stats()
+            else:
+                alert("the API is down and a restart did not fix it")
+        else:
+            alert("Docker is not running and could not be started")
     except Exception as e:  # never let one bad check kill the loop
-        log(f"check failed: {type(e).__name__}: {e}")
+        alert(f"watchdog check crashed: {type(e).__name__}: {e}")
     write_status(healthy)
 
 

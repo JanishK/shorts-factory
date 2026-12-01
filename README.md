@@ -80,3 +80,5 @@ cd ../frontend && npm run build        # type-check + production build
 ## Running unattended (Windows)
 
 `python ops\watchdog.py --install` once, then log out and back in (or run `python ops\watchdog.py` now). Every 5 minutes it restarts Docker or broken containers, keeps up to 4 videos waiting for your approval (it never approves publishing), and refreshes YouTube stats hourly. It writes a summary to `ops/status.md` and a log to `ops/watchdog.log`. Set `WATCHDOG_TARGET` to change the 4.
+
+`python ops\agents.py` runs or inspects any agent (`list`, `status`, `errors`, `discover`, `produce`, `analytics`, `run ID`, `retry ID`). Problems pop up as a Windows notification and are listed in `ops/alerts.md`.
