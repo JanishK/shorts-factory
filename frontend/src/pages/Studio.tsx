@@ -50,7 +50,7 @@ export default function Studio() {
             <ul className="-m-2 space-y-1">
               {videos.data?.map((v) => (
                 <li key={v.id}>
-                  <button onClick={() => setSelected(v.id)} className={`w-full rounded-lg px-3 py-2 text-left ${selected === v.id ? "bg-ink-800 ring-1 ring-accent-violet/40" : "hover:bg-ink-850"}`}>
+                  <button onClick={() => setSelected(v.id)} className={`w-full rounded-lg px-3 py-2 text-left ${selected === v.id ? "bg-ink-800 ring-1 ring-accent/30" : "hover:bg-ink-850"}`}>
                     <div className="truncate text-sm text-zinc-100">{v.chosen_title ?? v.idea_title}</div>
                     <div className="mt-1 flex items-center gap-2 text-xs text-zinc-500"><Badge>{v.status}</Badge>{ago(v.created_at)}</div>
                   </button>

@@ -2,20 +2,24 @@
 @tailwind components;
 @tailwind utilities;
 
-@layer components {
-  .card { @apply rounded-xl border border-ink-700/70 bg-ink-900/80 shadow-[0_1px_0_0_rgba(255,255,255,0.03)_inset]; }
-  .btn { @apply inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40; }
-  .btn-primary { @apply btn bg-gradient-to-r from-accent-violet to-accent-blue text-white hover:brightness-110; }
-  .btn-ghost { @apply btn border border-ink-600 text-zinc-300 hover:bg-ink-800; }
-  .btn-danger { @apply btn border border-red-500/40 text-red-300 hover:bg-red-500/10; }
-  .input { @apply w-full rounded-lg border border-ink-600 bg-ink-850 px-3 py-1.5 text-sm text-zinc-100 outline-none focus:border-accent-violet; }
-  .th { @apply px-4 py-2.5 text-left text-xs font-medium uppercase tracking-wide text-zinc-500; }
-  .td { @apply px-4 py-3 text-sm; }
+@layer base {
+  html { -webkit-text-size-adjust: 100%; background: #f5f5f7; }
+  html[data-theme="dark"] { background: #000; }
+  body { overflow-x: hidden; font-feature-settings: "cv11", "ss01"; letter-spacing: -0.011em; }
+  h1, h2, h3 { letter-spacing: -0.02em; }
+  :focus-visible { outline: 2px solid rgb(var(--accent) / .6); outline-offset: 2px; border-radius: 8px; }
+  ::selection { background: rgb(var(--accent) / .25); }
 }
 
-@layer base {
-  html { -webkit-text-size-adjust: 100%; }
-  body { overflow-x: hidden; }
+@layer components {
+  .card { @apply rounded-xl bg-ink-900 shadow-card; }
+  .btn { @apply inline-flex select-none items-center justify-center gap-1.5 rounded-[10px] px-3.5 py-1.5 text-sm font-medium transition duration-150 active:scale-[.97] disabled:cursor-not-allowed disabled:opacity-40 disabled:active:scale-100; }
+  .btn-primary { @apply btn bg-accent text-accent-fg hover:brightness-110; }
+  .btn-ghost { @apply btn bg-ink-800 text-fg hover:bg-ink-700; }
+  .btn-danger { @apply btn bg-red-500/10 text-red-400 hover:bg-red-500/20; }
+  .input { @apply w-full rounded-[10px] border border-ink-700 bg-ink-900 px-3 py-1.5 text-sm text-fg outline-none transition placeholder:text-zinc-500 focus:border-accent focus:ring-4 focus:ring-accent/15; }
+  .th { @apply px-4 py-2.5 text-left text-xs font-medium text-zinc-500; }
+  .td { @apply px-4 py-3 text-sm; }
 }
 
 /* Phones: 16px inputs stop iOS zooming on focus; bigger tap targets; no sideways page scroll. */
@@ -29,4 +33,36 @@
 /* Animated flow along the active pipeline edges. */
 .flow-edge { stroke-dasharray: 6 14; animation: flow 0.9s linear infinite; }
 @keyframes flow { to { stroke-dashoffset: -20; } }
-@media (prefers-reduced-motion: reduce) { .flow-edge { animation: none; } }
+
+.skeleton { position: relative; overflow: hidden; @apply rounded-lg bg-ink-800; }
+.skeleton::after { content: ""; position: absolute; inset: 0; transform: translateX(-100%); background: linear-gradient(90deg, transparent, rgb(var(--fg) / .06), transparent); animation: shimmer 1.4s infinite; }
+
+.glass { background: rgb(var(--surface) / .72); backdrop-filter: saturate(180%) blur(20px); -webkit-backdrop-filter: saturate(180%) blur(20px); }
+
+/* Agent node states: colour comes from --c (set per status); each status has its own motion. */
+.gnode { border-color: transparent; transition: border-color .5s, box-shadow .5s, opacity .5s; }
+.gnode[data-s="queued"] { border-style: dashed; border-color: rgb(var(--c) / .5); animation: queued-fade 2.4s ease-in-out infinite; }
+.gnode[data-s="running"] { border-color: rgb(var(--c)); box-shadow: 0 0 0 4px rgb(var(--c) / .14), 0 0 26px rgb(var(--c) / .28); }
+.gnode[data-s="done"] { border-color: rgb(var(--c) / .4); animation: done-pop .7s ease-out 1; }
+.gnode[data-s="failed"] { border-color: rgb(var(--c)); box-shadow: 0 0 0 4px rgb(var(--c) / .14); animation: fail-glow 2.4s ease-in-out .5s infinite; }
+.gnode[data-s="failed"] .gin { animation: shake .55s ease-in-out 1; }
+.gnode[data-s="waiting"] { border-color: rgb(var(--c)); animation: review-blink 1.6s ease-in-out infinite; }
+.gnode[data-s="off"] { opacity: .55; }
+.pulse-ring { color: rgb(var(--c)); animation: pulse-ring 1.8s ease-out infinite; }
+.pulse-text { animation: pulse-text 1.8s ease-in-out infinite; }
+@keyframes pulse-ring { 0% { box-shadow: 0 0 0 0 currentColor; opacity: .55; } 70%, 100% { box-shadow: 0 0 0 14px currentColor; opacity: 0; } }
+@keyframes pulse-text { 50% { opacity: .55; } }
+@keyframes queued-fade { 50% { border-color: rgb(var(--c) / .15); } }
+@keyframes done-pop { 0% { box-shadow: 0 0 0 0 rgb(var(--c) / .5); } 100% { box-shadow: 0 0 0 16px rgb(var(--c) / 0); } }
+@keyframes review-blink { 0%, 100% { box-shadow: 0 0 0 2px rgb(var(--c) / .12); } 50% { box-shadow: 0 0 0 7px rgb(var(--c) / .25), 0 0 28px rgb(var(--c) / .3); } }
+@keyframes fail-glow { 50% { box-shadow: 0 0 0 8px rgb(var(--c) / .1), 0 0 24px rgb(var(--c) / .3); } }
+@keyframes shake { 0%, 100% { transform: none; } 20% { transform: translateX(-5px); } 40% { transform: translateX(5px); } 60% { transform: translateX(-3px); } 80% { transform: translateX(3px); } }
+.draw-edge { stroke-dasharray: 1; stroke-dashoffset: 1; animation: draw .7s ease-out forwards; }
+@keyframes draw { to { stroke-dashoffset: 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .gnode, .gnode .gin, .pulse-ring, .pulse-text { animation: none !important; }
+  .draw-edge { animation: none; stroke-dashoffset: 0; }
+  .flow-edge, .skeleton::after { animation: none; }
+  * { transition-duration: .01ms !important; animation-duration: .01ms !important; }
+}

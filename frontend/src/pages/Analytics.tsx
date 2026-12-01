@@ -1,3 +1,4 @@
+import { useChartTheme } from "../components/charts/useChartTheme";
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { useState } from "react";
 import { post, useApi } from "../api";
@@ -22,10 +23,9 @@ interface Exp {
 }
 interface Exps { experiments: Exp[]; min_samples: number; auto_apply: boolean; category_bonus: Record<string, number> }
 
-const axis = { stroke: "#52525b", fontSize: 11, tickLine: false, axisLine: false };
-const tooltip = { contentStyle: { background: "#121219", border: "1px solid #33333f", borderRadius: 8, fontSize: 12 } };
 
 export default function Analytics() {
+  const t = useChartTheme(); const [C0, C1, C2] = [t.colors[0], t.colors[1], t.colors[4]];
   const a = useApi<A>("/analytics", 60000);
   const ex = useApi<Exps>("/experiments", 60000);
   return (
@@ -44,21 +44,21 @@ export default function Analytics() {
           <Card title="Views over time">
             <ResponsiveContainer width="100%" height={240}>
               <AreaChart data={a.data.timeseries}>
-                <defs><linearGradient id="v" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#8b5cf6" stopOpacity={0.5} /><stop offset="1" stopColor="#8b5cf6" stopOpacity={0} /></linearGradient></defs>
-                <CartesianGrid stroke="#24242f" vertical={false} /><XAxis dataKey="date" {...axis} /><YAxis {...axis} /><Tooltip {...tooltip} />
-                <Area dataKey="views" stroke="#8b5cf6" fill="url(#v)" strokeWidth={2} />
+                <defs><linearGradient id="v" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor={C0} stopOpacity={0.5} /><stop offset="1" stopColor={C0} stopOpacity={0} /></linearGradient></defs>
+                <CartesianGrid stroke={t.grid} vertical={false} /><XAxis dataKey="date" {...t.axis} /><YAxis {...t.axis} /><Tooltip {...t.tooltip} />
+                <Area dataKey="views" stroke={C0} fill="url(#v)" strokeWidth={2} />
               </AreaChart>
             </ResponsiveContainer>
           </Card>
           <Card title="Subscribers gained">
             <ResponsiveContainer width="100%" height={240}>
-              <LineChart data={a.data.timeseries}><CartesianGrid stroke="#24242f" vertical={false} /><XAxis dataKey="date" {...axis} /><YAxis {...axis} /><Tooltip {...tooltip} /><Line dataKey="subscribers" stroke="#3b82f6" strokeWidth={2} dot={false} /></LineChart>
+              <LineChart data={a.data.timeseries}><CartesianGrid stroke={t.grid} vertical={false} /><XAxis dataKey="date" {...t.axis} /><YAxis {...t.axis} /><Tooltip {...t.tooltip} /><Line dataKey="subscribers" stroke={C1} strokeWidth={2} dot={false} /></LineChart>
             </ResponsiveContainer>
           </Card>
           <Card title="Engagement">
             <ResponsiveContainer width="100%" height={240}>
-              <BarChart data={a.data.timeseries}><CartesianGrid stroke="#24242f" vertical={false} /><XAxis dataKey="date" {...axis} /><YAxis {...axis} /><Tooltip {...tooltip} />
-                <Bar dataKey="likes" stackId="e" fill="#8b5cf6" /><Bar dataKey="comments" stackId="e" fill="#3b82f6" /><Bar dataKey="shares" stackId="e" fill="#22d3ee" /></BarChart>
+              <BarChart data={a.data.timeseries}><CartesianGrid stroke={t.grid} vertical={false} /><XAxis dataKey="date" {...t.axis} /><YAxis {...t.axis} /><Tooltip {...t.tooltip} />
+                <Bar dataKey="likes" stackId="e" fill={C0} /><Bar dataKey="comments" stackId="e" fill={C1} /><Bar dataKey="shares" stackId="e" fill={C2} /></BarChart>
             </ResponsiveContainer>
           </Card>
           <Card title="Best-performing videos">
@@ -78,16 +78,18 @@ export default function Analytics() {
 }
 
 function GroupChart({ title, data }: { title: string; data: Group[] }) {
+  const t = useChartTheme(); const [C0] = [t.colors[0]];
   return (
     <Card title={title}>
       <ResponsiveContainer width="100%" height={220}>
-        <BarChart data={data} layout="vertical"><CartesianGrid stroke="#24242f" horizontal={false} /><XAxis type="number" {...axis} /><YAxis type="category" dataKey="key" width={120} {...axis} /><Tooltip {...tooltip} /><Bar dataKey="avg_pct_viewed" fill="#8b5cf6" radius={[0, 4, 4, 0]} /></BarChart>
+        <BarChart data={data} layout="vertical"><CartesianGrid stroke={t.grid} horizontal={false} /><XAxis type="number" {...t.axis} /><YAxis type="category" dataKey="key" width={120} {...t.axis} /><Tooltip {...t.tooltip} /><Bar dataKey="avg_pct_viewed" fill={C0} radius={[0, 4, 4, 0]} /></BarChart>
       </ResponsiveContainer>
     </Card>
   );
 }
 
 function Retention({ videos }: { videos: A["top_videos"] }) {
+  const t = useChartTheme(); const [C2] = [t.colors[4]];
   const withCurve = videos.filter((v) => v.retention_curve.length);
   const [id, setId] = useState<number | null>(null);
   const v = withCurve.find((x) => x.video_id === id) ?? withCurve[0];
@@ -100,8 +102,8 @@ function Retention({ videos }: { videos: A["top_videos"] }) {
         <>
           <ResponsiveContainer width="100%" height={200}>
             <LineChart data={v.retention_curve.map(([t, r]) => ({ t: Math.round(t * 100), r: Math.round(r * 100) }))}>
-              <CartesianGrid stroke="#24242f" vertical={false} /><XAxis dataKey="t" unit="%" {...axis} /><YAxis unit="%" {...axis} /><Tooltip {...tooltip} />
-              <Line dataKey="r" name="still watching" stroke="#22d3ee" strokeWidth={2} dot={false} />
+              <CartesianGrid stroke={t.grid} vertical={false} /><XAxis dataKey="t" unit="%" {...t.axis} /><YAxis unit="%" {...t.axis} /><Tooltip {...t.tooltip} />
+              <Line dataKey="r" name="still watching" stroke={C2} strokeWidth={2} dot={false} />
             </LineChart>
           </ResponsiveContainer>
           <div className="mt-2 flex flex-wrap gap-2 text-xs text-zinc-400">
@@ -151,7 +153,7 @@ function Experiments({ data, reload }: { data: Exps; reload: () => void }) {
               )}
               {e.status === "concluded" && e.assignable && (
                 e.result.applied ? <p className="mt-3 text-xs text-emerald-300">Applied as the default.</p> : (
-                  <button className="mt-3 rounded-md bg-violet-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-violet-500 disabled:opacity-50"
+                  <button className="mt-3 rounded-md bg-accent px-3 py-1.5 text-xs font-medium text-fg hover:bg-accent disabled:opacity-50"
                     disabled={busy === e.id} onClick={() => apply(e)}>{busy === e.id ? "Applying…" : `Make ${e.result.winner?.replace(/_/g, " ")} the default`}</button>)
               )}
               {e.status === "concluded" && !e.assignable && <p className="mt-3 text-xs text-zinc-500">Observed only: use this when writing or editing scripts.</p>}
