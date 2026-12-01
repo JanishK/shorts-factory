@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import argparse
 import glob
+import json
 import os
 import platform
 import shutil
@@ -48,11 +49,27 @@ def find_blender(explicit: str | None = None) -> str | None:
     return None
 
 
-def render_job(blender: str, job: Path, done: Path, engine: str, samples: int, timeout: int) -> bool:
+ALERTS = HERE.parent.parent / "ops" / "alerts.md"
+
+
+def alert(msg: str) -> None:
+    """Add a line to ops/alerts.md (the same list the watchdog writes to)."""
+    try:
+        ALERTS.parent.mkdir(exist_ok=True)
+        with ALERTS.open("a", encoding="utf-8") as f:
+            f.write(f"- {time.strftime('%Y-%m-%d %H:%M')} {msg}\n")
+    except OSError:
+        pass
+
+
+def render_job(blender: str, job: Path, done: Path, engine: str, samples: int, timeout: int, verify: bool = True) -> bool:
     key = job.stem
     out, part, err = done / f"{key}.mp4", done / f"{key}.part.mp4", done / f"{key}.error"
+    report = done / f"{key}.report.json"
     cmd = [blender, "-b", "--factory-startup", "-P", str(SCENE_SCRIPT), "--", "--job", str(job), "--output", str(part),
            "--engine", engine, "--samples", str(samples)]
+    if verify:  # checks the scene and saves 4 preview stills (camera, front, 3/4, side) before the long render
+        cmd += ["--verify", "--report", str(report), "--preview-dir", str(done / f"{key}_previews")]
     t0 = time.time()
     print(f"[3d] rendering {key} ...", flush=True)
     try:
@@ -67,12 +84,19 @@ def render_job(blender: str, job: Path, done: Path, engine: str, samples: int, t
         print(f"[3d] done {key} in {(time.time() - t0) / 60:.1f} min", flush=True)
         return True
     part.unlink(missing_ok=True)
-    err.write_text("\n".join(log.strip().splitlines()[-15:]) or "Blender failed")
+    why = ""
+    if report.exists():
+        try:
+            why = "Preflight check failed: " + "; ".join(json.loads(report.read_text()).get("issues", [])[:5])
+        except ValueError:
+            pass
+    err.write_text(why or "\n".join(log.strip().splitlines()[-15:]) or "Blender failed")
+    alert(f"3D render {key[:8]} failed, the Short will use the 2D renderer. {err.read_text()[:200]}")
     print(f"[3d] FAILED {key}; see {err}", flush=True)
     return False
 
 
-def process(media: Path, blender: str, engine: str, samples: int, timeout: int) -> int:
+def process(media: Path, blender: str, engine: str, samples: int, timeout: int, verify: bool = True) -> int:
     jobs, done = media / "render3d" / "jobs", media / "render3d" / "done"
     done.mkdir(parents=True, exist_ok=True)
     lock = media / "render3d" / ".lock"
@@ -87,7 +111,7 @@ def process(media: Path, blender: str, engine: str, samples: int, timeout: int) 
             if (done / f"{job.stem}.mp4").exists() or (done / f"{job.stem}.error").exists():
                 continue
             lock.touch()
-            n += render_job(blender, job, done, engine, samples, timeout)
+            n += render_job(blender, job, done, engine, samples, timeout, verify)
     finally:
         lock.unlink(missing_ok=True)
     return n
@@ -145,6 +169,7 @@ def main() -> int:
     ap.add_argument("--engine", default="EEVEE", choices=["EEVEE", "CYCLES"])
     ap.add_argument("--samples", type=int, default=16)
     ap.add_argument("--timeout-min", type=int, default=120, help="per-video limit")
+    ap.add_argument("--no-verify", action="store_true", help="skip the preflight checks and preview stills")
     ap.add_argument("--watch", action="store_true", help="keep running and pick up new jobs")
     ap.add_argument("--setup", action="store_true", help="find or install Blender and schedule a nightly run")
     ap.add_argument("--at", default="01:00", help="nightly run time for --setup (24h HH:MM)")
@@ -165,7 +190,7 @@ def main() -> int:
         print("Blender not found. Pass --blender, set BLENDER_BIN, or run with --setup.")
         return 1
     while True:
-        process(media, blender, a.engine, a.samples, a.timeout_min * 60)
+        process(media, blender, a.engine, a.samples, a.timeout_min * 60, not a.no_verify)
         if not a.watch:
             return 0
         time.sleep(60)
