@@ -8,6 +8,7 @@ export interface Palette {
   warning: string; "warning-text": string; "warning-soft": string;
   danger: string; "danger-text": string; "danger-soft": string;
   info: string; "info-text": string; "info-soft": string;
+  working: string; "working-text": string;
 }
 
 export const palettes: Record<Mode, Palette> = {
@@ -19,6 +20,7 @@ export const palettes: Record<Mode, Palette> = {
     warning: "255 159 10", "warning-text": "158 94 0", "warning-soft": "255 159 10",
     danger: "255 69 58", "danger-text": "200 30 30", "danger-soft": "255 69 58",
     info: "50 173 230", "info-text": "0 122 170", "info-soft": "50 173 230",
+    working: "175 82 222", "working-text": "140 50 190",
   },
   dark: {
     canvas: "0 0 0", surface: "28 28 30", inset: "44 44 46", hover: "58 58 60",
@@ -28,6 +30,7 @@ export const palettes: Record<Mode, Palette> = {
     warning: "255 159 10", "warning-text": "255 190 70", "warning-soft": "255 159 10",
     danger: "255 69 58", "danger-text": "255 130 120", "danger-soft": "255 69 58",
     info: "100 210 255", "info-text": "120 215 255", "info-soft": "100 210 255",
+    working: "191 90 242", "working-text": "209 130 255",
   },
 };
 

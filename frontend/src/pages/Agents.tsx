@@ -3,7 +3,7 @@ import { Play } from "lucide-react";
 import { patch, post, useApi, type AgentInfo, type Idea, type Run } from "../api";
 import { Badge, Card, ErrorBox, PageHeader, ago } from "../components/ui";
 import { RunList } from "../components/RunList";
-import { AgentGraph, STATE_STYLE } from "../components/AgentGraph";
+import { AgentGraph, STATE_STYLE, rgbVar } from "../components/AgentGraph";
 
 export default function Agents() {
   const agents = useApi<AgentInfo[]>("/agents", 3000);
@@ -48,7 +48,7 @@ export default function Agents() {
       {agents.error && <ErrorBox error={agents.error} />}
       <div className="mb-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-zinc-400">
         {(["running", "queued", "done", "waiting", "failed", "idle"] as const).map((k) => (
-          <span key={k} className="inline-flex items-center gap-1.5"><span className={`h-2 w-2 rounded-full ${STATE_STYLE[k].dot}`} />{STATE_STYLE[k].label}</span>
+          <span key={k} className="inline-flex items-center gap-1.5"><span className={`h-2 w-2 rounded-full ${k === "running" ? "animate-pulse" : ""}`} style={{ background: rgbVar(STATE_STYLE[k].c) }} />{STATE_STYLE[k].label}</span>
         ))}
         <span className="text-zinc-500">· tap an agent for details · lines glow where work is flowing</span>
       </div>

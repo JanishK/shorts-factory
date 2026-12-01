@@ -23,15 +23,17 @@ const EDGES: [string, string][] = [
   ["marketing", REVIEW], [REVIEW, "publishing"], ["publishing", "analytics"], ["analytics", "improvement"],
 ];
 
-export const STATE_STYLE: Record<NodeState, { dot: string; ring: string; label: string; text: string }> = {
-  idle: { dot: "bg-zinc-500", ring: "border-transparent", label: "Idle", text: "text-zinc-400" },
-  queued: { dot: "bg-sky-500", ring: "border-transparent", label: "Queued", text: "text-sky-300" },
-  running: { dot: "bg-accent animate-pulse", ring: "border-accent shadow-[0_0_0_4px_rgb(var(--accent)/0.12)]", label: "Working", text: "text-accent" },
-  done: { dot: "bg-emerald-400", ring: "border-transparent", label: "Done", text: "text-emerald-300" },
-  failed: { dot: "bg-red-400", ring: "border-red-500/50", label: "Failed", text: "text-red-300" },
-  waiting: { dot: "bg-orange-400 animate-pulse", ring: "border-amber-500 shadow-[0_0_0_4px_rgb(var(--warning)/0.15)]", label: "Needs your review", text: "text-orange-300" },
-  off: { dot: "bg-zinc-700", ring: "border-transparent opacity-60", label: "Off", text: "text-zinc-500" },
+/** One distinct colour per status. `c` and `t` are CSS variable names (fill and text-safe variants). */
+export const STATE_STYLE: Record<NodeState, { c: string; t: string; label: string }> = {
+  idle: { c: "fg-3", t: "fg-3", label: "Idle" },
+  queued: { c: "info", t: "info-text", label: "Queued" },
+  running: { c: "working", t: "working-text", label: "Working" },
+  done: { c: "success", t: "success-text", label: "Done" },
+  failed: { c: "danger", t: "danger-text", label: "Failed" },
+  waiting: { c: "warning", t: "warning-text", label: "Needs your review" },
+  off: { c: "fg-3", t: "fg-3", label: "Off" },
 };
+export const rgbVar = (v: string, a?: number) => `rgb(var(--${v})${a === undefined ? "" : ` / ${a}`})`;
 
 interface Info { state: NodeState; note: string }
 
@@ -64,6 +66,7 @@ export function deriveStates(agents: AgentInfo[], runs: Run[]): Record<string, I
 
 interface View { x: number; y: number; k: number }
 const OY = 30;
+const EDGE_COLORS: Record<string, string> = { idle: rgbVar("line-strong"), working: rgbVar("working"), waiting: rgbVar("warning"), done: rgbVar("success", 0.7), failed: rgbVar("danger") };
 const LANES = ["1 · Discover and plan", "2 · Write and produce", "3 · Check, review and publish", "4 · Learn and improve"];
 const MIN_K = 0.3, MAX_K = 2.5, PAD = 24;
 
@@ -171,6 +174,14 @@ export function AgentGraph({ agents, runs, titles = {}, selected, onSelect }: {
     const sa = info[a]?.state, sb = info[b]?.state;
     return sb === "running" || sa === "running" || (sa === "done" && sb === "queued") || (a === "marketing" && b === REVIEW && sb === "waiting") || (a === REVIEW && sb === "queued" && sa === "waiting");
   };
+  const edgeKind = (a: string, b: string) => {
+    const sa = info[a]?.state, sb = info[b]?.state;
+    if (sb === "waiting" || sa === "waiting") return active(a, b) ? "waiting" : "idle";
+    if (sa === "failed" || sb === "failed") return "failed";
+    if (active(a, b)) return "working";
+    if (sa === "done" && sb === "done") return "done";
+    return "idle";
+  };
   const btn = "flex h-9 w-9 items-center justify-center rounded-lg text-fg transition active:scale-90 hover:bg-ink-800";
 
   return (
@@ -183,19 +194,20 @@ export function AgentGraph({ agents, runs, titles = {}, selected, onSelect }: {
           style={{ width, height, transform: `translate(${view.x}px, ${view.y}px) scale(${view.k})`, transition: dragging ? "none" : "transform .35s cubic-bezier(.2,.8,.2,1)" }}>
           <svg className="pointer-events-none absolute inset-0 overflow-visible" width={width} height={height}>
             <defs>
-              <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M1,1 L9,5 L1,9 Z" className="fill-ink-600" /></marker>
-              <marker id="arrow-on" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M1,1 L9,5 L1,9 Z" className="fill-accent" /></marker>
+              {Object.entries(EDGE_COLORS).map(([id, col]) => (
+                <marker key={id} id={`arrow-${id}`} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M1,1 L9,5 L1,9 Z" style={{ fill: col, transition: "fill .5s" }} /></marker>
+              ))}
             </defs>
             {EDGES.map(([a, b], i) => {
-              const on = active(a, b), d = edgePath(a, b);
+              const on = active(a, b), d = edgePath(a, b), kind = edgeKind(a, b), col = EDGE_COLORS[kind];
               return (
                 <g key={a + b}>
-                  <path d={d} pathLength={1} fill="none" strokeWidth={2} strokeLinecap="round" markerEnd={on ? "url(#arrow-on)" : "url(#arrow)"}
-                    className={`draw-edge ${on ? "stroke-accent/50" : "stroke-ink-600"}`} style={{ animationDelay: `${0.25 + i * 0.05}s` }} />
+                  <path d={d} pathLength={1} fill="none" strokeWidth={2} strokeLinecap="round" markerEnd={`url(#arrow-${kind})`}
+                    className="draw-edge" style={{ stroke: col, strokeOpacity: kind === "idle" ? 1 : on ? 0.45 : 0.8, transition: "stroke .5s, stroke-opacity .5s", animationDelay: `${0.25 + i * 0.05}s` }} />
                   {on && (
                     <>
-                      <path d={d} fill="none" strokeWidth={2.5} strokeLinecap="round" className="flow-edge stroke-accent" />
-                      <circle r={4.5} className="fill-accent"><animateMotion dur="1.8s" repeatCount="indefinite" path={d} /></circle>
+                      <path d={d} fill="none" strokeWidth={2.5} strokeLinecap="round" className="flow-edge" style={{ stroke: col }} />
+                      <circle r={4.5} style={{ fill: col }}><animateMotion dur="1.8s" repeatCount="indefinite" path={d} /></circle>
                     </>
                   )}
                 </g>
@@ -215,15 +227,15 @@ export function AgentGraph({ agents, runs, titles = {}, selected, onSelect }: {
               <motion.button key={key} initial={{ opacity: 0, scale: 0.9, y: 10 }} animate={{ opacity: 1, scale: 1, y: 0 }}
                 transition={{ type: "spring", stiffness: 260, damping: 24, delay: i * 0.04 }} whileHover={human ? undefined : { y: -3 }} whileTap={human ? undefined : { scale: 0.97 }}
                 onClick={() => { if (!human && moved.current <= 4) onSelect(key); }} disabled={human}
-                className={`absolute rounded-xl border bg-ink-900 p-3 text-left shadow-card transition-[border-color,box-shadow] duration-500 ${st.ring} ${selected === key ? "ring-2 ring-accent" : ""} ${human ? "cursor-default" : ""}`}
-                style={{ left: pos[key].x, top: pos[key].y, width: W, height: H }}>
-                {live && <span className="pulse-ring pointer-events-none absolute inset-0 rounded-xl" style={{ color: inf.state === "waiting" ? "rgb(var(--warning))" : "rgb(var(--accent))" }} />}
-                <div className={`${live ? "pulse-text " : ""}flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider ${human ? "text-amber-400" : "text-accent"}`}>
-                  <span className={`h-2 w-2 rounded-full ${st.dot}`} />{kind}
+                data-s={inf.state} className={`gnode absolute rounded-xl border bg-ink-900 p-3 text-left shadow-card ${selected === key ? "outline outline-2 outline-offset-2 outline-accent" : ""} ${human ? "cursor-default" : ""}`}
+                style={{ left: pos[key].x, top: pos[key].y, width: W, height: H, ["--c" as string]: `var(--${st.c})` }}>
+                {live && <span className="pulse-ring pointer-events-none absolute inset-0 rounded-xl" />}
+                <div className="gin"><div className={`${live ? "pulse-text " : ""}flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider`} style={{ color: rgbVar(st.t), transition: "color .5s" }}>
+                  <span className={`h-2 w-2 rounded-full ${inf.state === "running" ? "animate-pulse" : ""}`} style={{ background: rgbVar(st.c), transition: "background .5s" }} />{kind}
                 </div>
                 <div className="mt-1 truncate text-[15px] font-semibold text-fg">{human ? "Review" : a.name}</div>
                 <div className="truncate text-[11px] text-zinc-500">{model}</div>
-                <div className={`mt-0.5 truncate text-[11px] font-medium ${st.text}`}>{st.label}{inf.state === "running" || inf.state === "idle" ? "" : ` · ${inf.note}`}</div>
+                <div className="mt-0.5 truncate text-[11px] font-medium" style={{ color: rgbVar(st.t), transition: "color .5s" }}>{st.label}{inf.state === "running" || inf.state === "idle" ? "" : ` · ${inf.note}`}</div></div>
               </motion.button>
             );
           })}
@@ -241,11 +253,11 @@ export function AgentGraph({ agents, runs, titles = {}, selected, onSelect }: {
               <li key={w.id}>
                 <div className="truncate text-[13px] font-medium text-fg">{w.video}</div>
                 <div className="flex items-center gap-1.5 text-xs">
-                  <span className={`h-1.5 w-1.5 rounded-full ${w.gate ? "bg-amber-500" : "animate-pulse bg-accent"}`} />
-                  <span className={`truncate ${w.gate ? "text-amber-400" : "text-accent"}`}>{w.agent}</span>
+                  <span className={`h-1.5 w-1.5 rounded-full ${w.gate ? "" : "animate-pulse"}`} style={{ background: rgbVar(w.gate ? "warning" : "working") }} />
+                  <span className="truncate" style={{ color: rgbVar(w.gate ? "warning-text" : "working-text") }}>{w.agent}</span>
                   <span className="ml-auto capitalize text-zinc-500">{w.kind}</span>
                 </div>
-                <div className="mt-1 h-1 overflow-hidden rounded-full bg-ink-800"><motion.div className="h-full rounded-full bg-accent" initial={false} animate={{ width: `${(w.done / w.total) * 100}%` }} transition={{ type: "spring", stiffness: 120, damping: 20 }} /></div>
+                <div className="mt-1 h-1 overflow-hidden rounded-full bg-ink-800"><motion.div className="h-full rounded-full" style={{ background: rgbVar(w.gate ? "warning" : "working") }} initial={false} animate={{ width: `${(w.done / w.total) * 100}%` }} transition={{ type: "spring", stiffness: 120, damping: 20 }} /></div>
               </li>
             ))}
           </ul>
