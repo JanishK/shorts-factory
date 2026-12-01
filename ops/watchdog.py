@@ -1,0 +1,303 @@
+"""Keeps the Shorts Factory running on a Windows laptop without anyone watching.
+
+Every few minutes it:
+  1. Makes sure Docker Desktop is running (clearing its stale socket files first,
+     which otherwise crash it after an unclean shutdown) and the stack is up.
+  2. Checks the API and the dashboard, restarting whichever part is broken.
+  3. Keeps videos coming: while fewer than TARGET videos await your approval,
+     it approves the best proposed idea and produces it, or runs a topic search.
+     It never approves publishing; that stays with you.
+  4. Refreshes YouTube stats every hour, even with autopilot off.
+  5. Writes ops/status.md (a short summary) and appends to ops/watchdog.log.
+
+Standard library only. Run from the repo folder:
+    python ops\\watchdog.py              run forever
+    python ops\\watchdog.py --once       one check, then exit
+    python ops\\watchdog.py --install    also start it automatically at logon
+"""
+import argparse
+import datetime as dt
+import json
+import os
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parent.parent
+OPS = REPO / "ops"
+LOG = OPS / "watchdog.log"
+STATUS = OPS / "status.md"
+API = "http://localhost:8000/api"
+WEB = "http://localhost:8080"
+DOCKER_EXE = Path(r"C:\Program Files\Docker\Docker\Docker Desktop.exe")
+LOCALAPPDATA = Path(os.environ.get("LOCALAPPDATA", ""))
+
+TARGET = int(os.environ.get("WATCHDOG_TARGET", "4"))         # videos awaiting approval to keep ready
+CHECK_EVERY_S = int(os.environ.get("WATCHDOG_INTERVAL", "300"))
+DISCOVERY_EVERY_S = 30 * 60
+ANALYTICS_EVERY_S = 60 * 60
+ACTIVE = {"queued", "running", "retrying", "waiting"}
+
+state = {"last_discovery": 0.0, "last_analytics": 0.0, "events": []}
+
+
+def log(msg):
+    line = f"{dt.datetime.now():%Y-%m-%d %H:%M:%S} {msg}"
+    print(line, flush=True)
+    state["events"] = (state["events"] + [line])[-15:]
+    with LOG.open("a", encoding="utf-8") as f:
+        f.write(line + "\n")
+    if LOG.stat().st_size > 2_000_000:  # keep the log small
+        LOG.write_text("".join(LOG.read_text(encoding="utf-8").splitlines(True)[-2000:]), encoding="utf-8")
+
+
+def run(*cmd, timeout=600):
+    try:
+        p = subprocess.run(cmd, cwd=REPO, capture_output=True, text=True, timeout=timeout)
+        return p.returncode, (p.stdout + p.stderr).strip()
+    except (OSError, subprocess.TimeoutExpired) as e:
+        return 1, str(e)
+
+
+def http(method, url, body=None, timeout=20):
+    data = json.dumps(body).encode() if body is not None else None
+    req = urllib.request.Request(url, data=data, method=method, headers={"Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            raw = r.read().decode("utf-8-sig")
+            return r.status, (json.loads(raw) if raw else None)
+    except urllib.error.HTTPError as e:
+        return e.code, None
+    except (urllib.error.URLError, OSError, ValueError):
+        return 0, None
+
+
+def items(x):
+    return x.get("items", x) if isinstance(x, dict) else (x or [])
+
+
+# ---------- Docker ----------
+
+def docker_up():
+    return run("docker", "info", timeout=30)[0] == 0
+
+
+def clear_stale_docker_files():
+    """Move aside socket folders an unclean shutdown leaves behind. Only when Docker is not running."""
+    stamp = dt.datetime.now().strftime("%Y%m%d-%H%M%S")
+    for d in (LOCALAPPDATA / "Docker" / "run", LOCALAPPDATA / "docker-secrets-engine"):
+        if d.exists() and any(d.iterdir()):
+            try:
+                d.rename(d.with_name(f"{d.name}.stale-{stamp}"))
+                d.mkdir()
+                log(f"moved stale Docker files aside: {d}")
+            except OSError as e:
+                log(f"could not move {d}: {e}")
+    err = LOCALAPPDATA / "Docker" / "backend.error.json"
+    if err.exists():
+        try:
+            err.rename(err.with_name(f"backend.error.{stamp}.json"))
+        except OSError:
+            pass
+
+
+def ensure_docker():
+    if docker_up():
+        return True
+    log("Docker is not running; starting it")
+    if run("tasklist", "/FI", "IMAGENAME eq Docker Desktop.exe")[1].count("Docker Desktop.exe") == 0:
+        clear_stale_docker_files()
+        if not DOCKER_EXE.exists():
+            log(f"Docker Desktop not found at {DOCKER_EXE}")
+            return False
+        subprocess.Popen([str(DOCKER_EXE)], cwd=str(DOCKER_EXE.parent))
+    for _ in range(36):  # up to 6 minutes
+        time.sleep(10)
+        if docker_up():
+            log("Docker is up")
+            return True
+    log("Docker did not start within 6 minutes")
+    return False
+
+
+def ensure_stack():
+    code, out = run("docker", "compose", "ps", "--format", "{{.Service}} {{.State}}")
+    running = {l.split()[0] for l in out.splitlines() if l.endswith("running")}
+    missing = {"db", "api", "worker", "web"} - running
+    if missing:
+        log(f"containers not running: {', '.join(sorted(missing))}; starting the stack")
+        code, out = run("docker", "compose", "up", "-d")
+        if code:
+            log(f"docker compose up failed: {out[-300:]}")
+        time.sleep(20)
+
+
+def ensure_healthy():
+    code, _ = http("GET", f"{API}/health")
+    if code != 200:
+        log(f"API health check failed ({code}); restarting api")
+        run("docker", "compose", "restart", "api")
+        time.sleep(20)
+    # The dashboard proxies /api to the api container; after an api restart it can
+    # keep the old address and answer 502 ("bad API"). Restarting web fixes it.
+    code, _ = http("GET", f"{WEB}/api/settings")
+    if code != 200:
+        log(f"dashboard cannot reach the API ({code}); restarting web")
+        run("docker", "compose", "restart", "web")
+        time.sleep(5)
+    return http("GET", f"{API}/health")[0] == 200
+
+
+# ---------- Production ----------
+
+def runs_active(kind):
+    return [r for r in items(http("GET", f"{API}/pipeline-runs")[1]) if r["kind"] == kind and r["status"] in ACTIVE]
+
+
+def keep_videos_coming():
+    _, s = http("GET", f"{API}/settings")
+    if s and s.get("values", {}).get("auto_publish"):
+        log("auto_publish is on; not producing (videos would publish without review)")
+        return
+    if runs_active("production"):
+        return  # one at a time; the laptop has little RAM
+    videos = items(http("GET", f"{API}/videos")[1])
+    waiting = sum(v["status"] == "awaiting_approval" for v in videos)
+    if waiting >= TARGET:
+        return
+    ideas = [i for i in (http("GET", f"{API}/ideas")[1] or [])
+             if i["status"] == "proposed" and not i.get("needs_longer_format")]
+    if ideas:
+        best = max(ideas, key=lambda i: i.get("score_total") or 0)
+        http("POST", f"{API}/ideas/{best['id']}/decision",
+             {"decision": "approved", "note": "Watchdog: produce for review (publishing still needs approval)"})
+        code, r = http("POST", f"{API}/pipeline-runs", {"kind": "production", "video_idea_id": best["id"]})
+        log(f"producing idea {best['id']} ({best['title'][:60]}) run {r and r.get('id')}" if code < 300
+            else f"could not start production for idea {best['id']} ({code})")
+        return
+    if time.time() - state["last_discovery"] >= DISCOVERY_EVERY_S and not runs_active("discovery"):
+        state["last_discovery"] = time.time()
+        code, r = http("POST", f"{API}/pipeline-runs", {"kind": "discovery"})
+        log(f"no ideas left; topic search started (run {r and r.get('id')})")
+
+
+def refresh_stats():
+    if time.time() - state["last_analytics"] < ANALYTICS_EVERY_S or runs_active("analytics"):
+        return
+    state["last_analytics"] = time.time()
+    code, r = http("POST", f"{API}/pipeline-runs", {"kind": "analytics"})
+    log(f"stats refresh started (run {r and r.get('id')})" if code < 300 else f"stats refresh failed to start ({code})")
+
+
+# ---------- Status file ----------
+
+def write_status(healthy):
+    videos = items(http("GET", f"{API}/videos")[1]) if healthy else []
+    runs = items(http("GET", f"{API}/pipeline-runs")[1])[:8] if healthy else []
+    count = {}
+    for v in videos:
+        count[v["status"]] = count.get(v["status"], 0) + 1
+    lines = [f"# Shorts Factory status, {dt.datetime.now():%Y-%m-%d %H:%M}", "",
+             f"- Stack: {'healthy' if healthy else 'NOT HEALTHY'}",
+             f"- Videos: {', '.join(f'{k} {n}' for k, n in sorted(count.items())) or 'none'} (target awaiting approval: {TARGET})",
+             "", "## Recent runs"]
+    lines += [f"- {r['id']} {r['kind']} {r['status']} {r['created_at'][:16]}"
+              + (f" ERROR: {str(r['error'])[:150]}" if r.get("error") else "") for r in runs]
+    lines += ["", "## Recent watchdog events"] + [f"- {e}" for e in state["events"]]
+    STATUS.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+ALERTS = OPS / "alerts.md"
+
+
+def alert(msg):
+    """Record a problem in ops/alerts.md and show a Windows notification (same message at most hourly)."""
+    last = state.setdefault("last_alert", {})
+    if time.time() - last.get(msg, 0) < 3600:
+        return
+    last[msg] = time.time()
+    log(f"ALERT: {msg}")
+    with ALERTS.open("a", encoding="utf-8") as f:
+        f.write(f"- {dt.datetime.now():%Y-%m-%d %H:%M} {msg}\n")
+    safe = msg.replace("'", "").replace('"', "")[:200]
+    ps = ("Add-Type -AssemblyName System.Windows.Forms;$n=New-Object System.Windows.Forms.NotifyIcon;"
+          "$n.Icon=[System.Drawing.SystemIcons]::Warning;$n.Visible=$true;"
+          f"$n.ShowBalloonTip(15000,'Shorts Factory problem','{safe}','Warning');Start-Sleep 16;$n.Dispose()")
+    try:
+        subprocess.Popen(["powershell", "-NoProfile", "-WindowStyle", "Hidden", "-Command", ps],
+                         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    except OSError:
+        pass
+
+
+def check_failures():
+    """Alert once for each run that newly failed or got blocked."""
+    seen = state.setdefault("alerted", None)
+    bad = {r["id"]: r for r in items(http("GET", f"{API}/pipeline-runs")[1])[:40]
+           if r["status"] in ("failed", "blocked")}
+    if seen is None:  # first check: don't alert for old failures
+        state["alerted"] = set(bad)
+        return
+    for rid in sorted(set(bad) - seen):
+        r = bad[rid]
+        alert(f"{r['kind']} run {rid} {r['status']}: {str(r.get('error') or '')[:150]}"
+              f" (details: python ops\\agents.py run {rid})")
+        seen.add(rid)
+
+
+def check_once():
+    healthy = False
+    try:
+        if ensure_docker():
+            ensure_stack()
+            healthy = ensure_healthy()
+            if healthy:
+                check_failures()
+                keep_videos_coming()
+                refresh_stats()
+            else:
+                alert("the API is down and a restart did not fix it")
+        else:
+            alert("Docker is not running and could not be started")
+    except Exception as e:  # never let one bad check kill the loop
+        alert(f"watchdog check crashed: {type(e).__name__}: {e}")
+    write_status(healthy)
+
+
+def install():
+    """Start at logon via the user's Startup folder (no admin rights needed)."""
+    exe = Path(sys.executable)
+    pyw = exe.with_name("pythonw.exe")
+    exe = pyw if pyw.exists() else exe
+    startup = Path(os.environ["APPDATA"]) / "Microsoft" / "Windows" / "Start Menu" / "Programs" / "Startup"
+    launcher = startup / "ShortsFactoryWatchdog.cmd"
+    launcher.write_text(f'@echo off\r\ncd /d "{REPO}"\r\nstart "" "{exe}" "{Path(__file__).resolve()}"\r\n',
+                        encoding="utf-8")
+    print(f"Installed: the watchdog will start every time you log in ({launcher}).")
+    if not any(a == "--no-start" for a in sys.argv):
+        subprocess.Popen(["cmd", "/c", str(launcher)], creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        print("Started it now as well. Status: ops\\status.md")
+    return 0
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--once", action="store_true")
+    ap.add_argument("--install", action="store_true")
+    a = ap.parse_args()
+    OPS.mkdir(exist_ok=True)
+    if a.install:
+        sys.exit(install())
+    log(f"watchdog started (target {TARGET}, every {CHECK_EVERY_S}s)")
+    while True:
+        check_once()
+        if a.once:
+            break
+        time.sleep(CHECK_EVERY_S)
+
+
+if __name__ == "__main__":
+    main()

@@ -10,3 +10,6 @@ dist/
 /backend/voices/
 *.log
 .venv/
+ops/status.md
+ops/watchdog.log
+ops/alerts.md
