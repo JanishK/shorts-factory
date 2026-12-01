@@ -40,7 +40,7 @@ IS_WIN, IS_MAC = sys.platform == "win32", sys.platform == "darwin"
 DOCKER_EXE = Path(r"C:\Program Files\Docker\Docker\Docker Desktop.exe")
 DOCKER_APP = Path("/Applications/Docker.app")
 LOCALAPPDATA = Path(os.environ.get("LOCALAPPDATA", ""))
-if IS_MAC:  # launchd starts us with a bare PATH; add where docker, ollama and blender live
+if IS_MAC:  # launchd starts us with a bare PATH; add where docker, ollama and node live
     os.environ["PATH"] = os.pathsep.join(["/opt/homebrew/bin", "/usr/local/bin",
                                           str(DOCKER_APP / "Contents/Resources/bin"), os.environ.get("PATH", "")])
 
@@ -210,11 +210,11 @@ def ensure_stack():
 
 
 def ensure_render_worker():
-    """Keep the native Blender worker running while Settings > Renderer is 3d (it falls back to 2D if not)."""
+    """Keep the native Three.js render worker running while Settings > Renderer is 3d (it falls back to 2D if not)."""
     _, s = http("GET", f"{API}/settings")
     if not s or (s.get("values", {}).get("renderer") or "2d") != "3d":
         return
-    worker = REPO / "tools" / "blender" / "render_worker.py"
+    worker = REPO / "tools" / "threejs" / "render_worker.py"
     if not worker.exists() or subprocess.run(["pgrep", "-f", "render_worker.py.*--watch"],
                                               capture_output=True).returncode == 0:
         return

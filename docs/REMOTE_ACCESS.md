@@ -1,7 +1,7 @@
 # Remote access (phone, anywhere) and running on a Mac
 
 ## What "24/7" means here
-Video production needs Docker, Ollama, FFmpeg (and soon Blender). Cloudflare Workers/Pages/Wrangler cannot run those,
+Video production needs Docker, Ollama, FFmpeg . Cloudflare Workers/Pages/Wrangler cannot run those,
 so **production stays on your computer** and Cloudflare only gives you a secure, free front door to its dashboard.
 The dashboard is reachable from your phone whenever the computer is on and awake. If the computer is off, the site is
 off. A truly always-on host would need a paid server (not in the Tier 1 free plan).
@@ -52,8 +52,7 @@ Prerequisites: Docker Desktop for Mac (tick "Start Docker Desktop when you sign 
   on a MacBook still sleeps it unless an external display is attached; leave the lid open for 24/7.
 - **Remote access:** Tailscale or the Cloudflare tunnel above work the same on a Mac (`brew install tailscale`, or the App Store app).
 - **M4 with 16 GB (your Mac):** a good fit. `qwen2.5:7b` (about 5 GB) runs on the GPU natively; set Docker Desktop > Settings > Resources to 4 GB memory and 4 CPUs so Ollama, FFmpeg rendering and Docker never compete. The watchdog already produces one video at a time. 8 GB Macs would need a smaller model.
-- **Blender (3D step):** the 3D work is being built in a separate thread. It will use a configurable `BLENDER_BIN`
-  and prefer running inside the container; on a Mac you would otherwise `brew install --cask blender`.
+- **3D step:** Three.js in headless Chromium (Node.js + ffmpeg), run natively on the Mac by `tools/threejs/render_worker.py`; see tools/threejs/README.md.
 - Logs: `ops/status.md`, `ops/watchdog.log`, `ops/launchd.err.log`. Remove autostart: `launchctl unload ~/Library/LaunchAgents/com.shortsfactory.watchdog.plist`.
 
 Do not run the same stack on two machines against the same YouTube account at once (double uploads). Pick one producer.

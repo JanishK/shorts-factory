@@ -72,7 +72,7 @@ def list_agents(db: DB):
 
 @router.get("/render3d/progress")
 def render3d_progress():
-    """Live progress of the Blender 3D renders that are queued or running (frames done out of total, with an ETA)."""
+    """Live progress of the 3D renders that are queued or running (frames done out of total, with an ETA)."""
     return render3d.progress(get_settings().media_root)
 
 
