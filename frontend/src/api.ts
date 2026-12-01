@@ -190,6 +190,7 @@ export interface Video {
   chosen_title: string | null;
   duration_s: number | null;
   qc_score: number | null;
+  decision_note?: string | null;
   animation_style: string | null;
   file_path: string | null;
   created_at: string;

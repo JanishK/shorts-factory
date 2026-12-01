@@ -22,7 +22,7 @@ def test_agents_report_offline_with_reason(client):
 def test_settings_roundtrip_and_validation(client):
     r = client.get("/api/settings").json()
     assert r["values"]["auto_publish"] is False
-    assert r["values"]["min_quality_score"] == 85
+    assert r["values"]["min_quality_score"] == 80
     assert client.patch("/api/settings", json={"daily_video_target": 5}).json()["values"]["daily_video_target"] == 5
     assert client.patch("/api/settings", json={"daily_video_target": 500}).status_code == 422
     assert client.patch("/api/settings", json={"animation_style": "anime"}).status_code == 422

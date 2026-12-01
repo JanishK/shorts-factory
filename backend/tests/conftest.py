@@ -17,6 +17,7 @@ import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 from sqlalchemy import text  # noqa: E402
 
+from app import settings_service  # noqa: E402
 from app.db import Base, SessionLocal, engine  # noqa: E402
 from app.main import app  # noqa: E402
 from app.seed import seed  # noqa: E402
@@ -37,6 +38,10 @@ def _clean():
         c.execute(text(f"TRUNCATE {tables} RESTART IDENTITY CASCADE"))
     with SessionLocal() as db:
         seed(db)
+        # Most tests exercise the human approval gate; the automatic QC-score
+        # review (on by default) has its own tests in test_auto_review.py.
+        settings_service.update(db, {"auto_review": False}, "test")
+        db.commit()
     yield
 
 

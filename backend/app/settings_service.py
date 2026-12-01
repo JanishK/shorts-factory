@@ -47,9 +47,10 @@ SPECS: dict[str, SettingSpec] = {
     "auto_apply_learnings": SettingSpec(False, bool, "Apply a concluded experiment's winner to the defaults automatically"),
     "learned_preferences": SettingSpec({}, dict, "Written by the Continuous Improvement agent"),
     "auto_publish": SettingSpec(False, bool, "Publish without human approval (keep off until quality is proven)"),
+    "auto_review": SettingSpec(True, bool, "Decide approval from the QC score: at or above the score below is approved and published, under it rejected. Off = you review every video"),
     "autopilot_enabled": SettingSpec(False, bool, "Let the scheduler start pipelines automatically"),
     "trend_discovery_interval_hours": SettingSpec(6, int, "Hours between automatic trend scans", min=4, max=24),
-    "min_quality_score": SettingSpec(85, int, "QC score below which videos go back for correction", min=50, max=100),
+    "min_quality_score": SettingSpec(80, int, "QC score needed for approval. Below it a video gets up to two automatic fixes, then is rejected", min=50, max=100),
     "max_stage_attempts": SettingSpec(3, int, "Retries per pipeline stage before failing", min=1, max=10),
     "rss_feeds": SettingSpec([
         "https://www.sciencedaily.com/rss/top/science.xml",

@@ -326,6 +326,7 @@ class Video(Base):
     synthetic_disclosure: Mapped[bool] = mapped_column(Boolean, default=False)
     scheduled_for: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    decision_note: Mapped[str | None] = mapped_column(Text)  # why it was approved or rejected (automatic decisions)
     created_at: Mapped[datetime] = _now_col()
 
     idea: Mapped[VideoIdea] = relationship()

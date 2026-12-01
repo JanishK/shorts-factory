@@ -102,6 +102,61 @@ def create_run(db: Session, kind: str, trigger: str = "manual", video_idea_id: i
     return run
 
 
+AUTO_ACTOR = "auto-review"
+
+
+def _decide(db: Session, run: PipelineRun, video: Video, approved: bool, note: str, actor: str) -> str:
+    """Record a decision on a video waiting at the approval gate and move its run."""
+    video.decision_note = note
+    if approved:
+        video.status, video.approved_at = "approved", utcnow()
+        approve_publishing(db, run.id, actor)
+    else:
+        video.status = "rejected"
+        cancel_run(db, run.id, actor)
+        run.error = note
+    audit.record(db, actor, f"video.{'approved' if approved else 'rejected'}", "video", video.id, note=note)
+    return "approved" if approved else "rejected"
+
+
+def auto_review_run(db: Session, run: PipelineRun, settings: dict) -> str | None:
+    """Decide a run waiting at the approval gate from its video's QC score.
+
+    At or above `min_quality_score` the video is approved and goes on to
+    publishing; below it, it is rejected (archived, nothing is published). The
+    reason is stored on the video. Returns the decision, or None when a human
+    has to decide (no score recorded).
+    """
+    video = db.get(Video, run.video_id) if run.video_id else None
+    if video is None or video.qc_score is None:
+        return None
+    score, threshold = video.qc_score, settings["min_quality_score"]
+    if score >= threshold:
+        return _decide(db, run, video, True, f"Auto-approved: QC score {score:g} is at or above the {threshold} threshold.",
+                       AUTO_ACTOR)
+    return _decide(db, run, video, False, f"Auto-rejected: QC score {score:g} is below the {threshold} threshold.",
+                   AUTO_ACTOR)
+
+
+def auto_review_waiting(db: Session) -> dict[str, int]:
+    """Apply the QC-score rule to every video already waiting for approval. Commits."""
+    settings = settings_service.get_all(db)
+    if not settings["auto_review"]:
+        return {}
+    runs = db.scalars(select(PipelineRun).where(PipelineRun.status == "awaiting_approval",
+                                                PipelineRun.video_id.is_not(None))
+                      .with_for_update(skip_locked=True)).all()
+    out = {"approved": 0, "rejected": 0, "left_for_you": 0}
+    for run in runs:
+        try:
+            decision = auto_review_run(db, run, settings)
+        except PipelineError:
+            decision = None
+        out[decision or "left_for_you"] += 1
+    db.commit()
+    return out
+
+
 def _add_log(db: Session, ex: AgentExecution, level: str, message: str) -> None:
     db.add(ExecutionLog(execution_id=ex.id, level=level, message=message))
     getattr(log, "warning" if level == "warn" else level if level in ("info", "error") else "info")(
@@ -347,6 +402,11 @@ def _advance(db: Session, run: PipelineRun, ex: AgentExecution, settings: dict) 
         run.status = "awaiting_approval"
         if run.video_id:
             db.query(Video).filter(Video.id == run.video_id).update({"status": "awaiting_approval"})
+        if settings.get("auto_review", False):
+            decision = auto_review_run(db, run, settings)
+            if decision:
+                _add_log(db, nxt, "info", f"Publishing {decision} automatically from the QC score")
+                return
         _add_log(db, nxt, "info", "Waiting for human approval before publishing")
         return
     nxt.status = "pending"
@@ -360,6 +420,17 @@ def _send_back(db: Session, run: PipelineRun, ex: AgentExecution, target: str, r
         return
     if loops > MAX_REWORK_LOOPS:
         _add_log(db, ex, "error", f"Rework limit ({MAX_REWORK_LOOPS}) reached: {reason}")
+        video = db.get(Video, run.video_id) if run.video_id else None
+        if ex.stage == "quality_control" and video is not None and settings_service.get(db, "auto_review"):
+            note = (f"Auto-rejected: QC score {video.qc_score or 0:g} stayed below the "
+                    f"{settings_service.get(db, 'min_quality_score')} threshold after {MAX_REWORK_LOOPS} automatic fixes. {reason}")
+            video.decision_note, video.status = note[:2000], "rejected"
+            for other in run.executions:
+                if other.status == "waiting":
+                    other.status = "cancelled"
+            run.status, run.error, run.finished_at = "cancelled", note[:2000], utcnow()
+            audit.record(db, AUTO_ACTOR, "video.rejected", "video", video.id, note=note[:2000])
+            return
         _fail_run(db, run, f"Rejected by {ex.stage} after {MAX_REWORK_LOOPS} correction loops: {reason}")
         return
     run.context = {**run.context, "rework_loops": loops, "rework_reason": reason}

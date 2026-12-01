@@ -12,7 +12,7 @@ interface Budget { spent_today_usd: number; spent_month_usd: number; daily_cap_u
 
 const GROUPS: { title: string; keys: string[] }[] = [
   { title: "Production", keys: ["daily_video_target", "video_duration_seconds", "animation_style", "voice_personality", "voice_speed", "music_source", "min_quality_score"] },
-  { title: "Publishing", keys: ["auto_publish", "schedule_uploads", "publishing_times", "publishing_timezone", "upload_visibility", "synthetic_disclosure"] },
+  { title: "Publishing", keys: ["auto_review", "auto_publish", "schedule_uploads", "publishing_times", "publishing_timezone", "upload_visibility", "synthetic_disclosure"] },
   { title: "Marketing", keys: ["marketing_platforms", "marketing_square_cut"] },
   { title: "Learning", keys: ["experiment_min_samples", "auto_apply_learnings"] },
   { title: "Automation", keys: ["autopilot_enabled", "trend_discovery_interval_hours", "max_stage_attempts"] },
@@ -60,6 +60,7 @@ export default function Settings() {
             <div className="space-y-4">
               {g.keys.map((k) => <Field key={k} spec={specs[k]} value={form[k]} onChange={(v) => setForm({ ...form, [k]: v })} />)}
             </div>
+            {g.title === "Publishing" && form.auto_review === true && <p className="mt-3 text-xs text-zinc-400">Videos scoring {String(form.min_quality_score)} or more are approved and published automatically. Below that they get up to two automatic fixes, then are rejected. Change the score under Production.</p>}
             {g.title === "Publishing" && form.auto_publish === true && <p className="mt-3 text-xs text-amber-300">Auto-publish uploads videos that pass QC without your review. Keep it off until quality has been consistent.</p>}
           </Card>
         ))}
