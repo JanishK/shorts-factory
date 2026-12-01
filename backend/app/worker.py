@@ -79,6 +79,9 @@ def main() -> None:
             if time.monotonic() - last_tick > 60:
                 with SessionLocal() as db:
                     engine.recover_stale(db, cfg.worker_heartbeat_timeout_seconds)
+                    applied = engine.auto_review_waiting(db)
+                    if applied and (applied["approved"] or applied["rejected"]):
+                        log.info("auto review decided waiting videos: %s", applied)
                     created = scheduler.tick(db)
                     if created:
                         log.info("autopilot created runs %s", created)

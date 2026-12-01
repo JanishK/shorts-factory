@@ -74,3 +74,13 @@ Chosen by Janish on 28 Nov 2026 after the local 7B model kept writing scripts of
   has not picked the job up within `renderer_3d_wait_hours` (default 20).
 - **Default stays 2D** until the worker is set up (Settings > Renderer). 3D clips are 30 fps; QC accepts 30 or 60.
 - Scene length comes from the storyboard/narration, so 30 s or 60 s Shorts both work (60 s is about 1,800 frames).
+
+## Approval decided by QC score (`auto_review`, on by default)
+- **What:** the human gate before publishing is replaced by the QC score. At or above `min_quality_score` (default 80) the
+  video is approved and goes on to publishing; below it, it is rejected (status `rejected`, run cancelled, nothing is
+  published). The reason is stored on the video (`decision_note`) and in the audit log (actor `auto-review`).
+- **Fix attempts first:** a video that scores under the threshold at QC still gets QC's two automatic correction loops
+  (it is sent back to the earliest stage that can fix the failed checks). If it is still under the threshold after that, it is rejected.
+- **Already waiting videos:** the worker re-applies the rule every minute, and saving `auto_review` or `min_quality_score`
+  in Settings applies it at once, so videos waiting for approval are decided too. A video with no QC score is left for a human.
+- **Turn off:** Settings > Publishing > auto review (humans approve each video again). `auto_publish` is separate and unchanged.

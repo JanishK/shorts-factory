@@ -166,6 +166,7 @@ function VideoDetail({ id, onChange }: { id: number; onChange: () => void }) {
             <Fact label="Style" value={<span className="text-base capitalize">{(video.animation_style ?? "—").replace(/_/g, " ")}</span>} />
             <Fact label="Voice" value={<span className="text-base capitalize">{voiceover ? voiceover.voice_personality.replace(/_/g, " ") : "—"}</span>} />
           </div>
+          {video.decision_note && <p className="mt-3 text-sm text-zinc-400">{video.decision_note}</p>}
           <div className="mt-auto flex flex-wrap items-center gap-2 pt-5">
             {video.status === "awaiting_approval" && (
               <>

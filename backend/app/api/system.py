@@ -7,7 +7,7 @@ from app.api.serializers import row
 from app.config import get_settings
 from app.integrations import all_statuses
 from app.models import AuditLog, WorkerHeartbeat
-from app.orchestrator.engine import spend_this_month, spend_today, utcnow
+from app.orchestrator.engine import auto_review_waiting, spend_this_month, spend_today, utcnow
 
 router = APIRouter(tags=["system"])
 
@@ -35,7 +35,12 @@ def patch_settings(changes: dict, db: DB):
         raise HTTPException(422, str(e)) from e
     audit.record(db, ACTOR, "settings.updated", "system_settings", None, **clean)
     db.commit()
-    return {"values": settings_service.get_all(db)}
+    out = {"values": settings_service.get_all(db)}
+    if {"auto_review", "min_quality_score"} & set(clean):
+        applied = auto_review_waiting(db)  # also applies the rule to videos already waiting
+        if applied:
+            out["auto_review_applied"] = applied
+    return out
 
 
 @router.get("/integrations")
