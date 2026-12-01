@@ -20,7 +20,7 @@ const opt = (n, d = null) => { const i = argv.indexOf(`--${n}`); return i < 0 ? 
 const args = {
   job: opt("job"), output: opt("output"), progress: opt("progress"), verify: argv.includes("--verify"), report: opt("report"),
   previewDir: opt("preview-dir"), still: opt("still"), png: opt("png"), scale: Number(opt("scale", 100)), frames: Number(opt("frames", 0)),
-  look: opt("look", process.env.SHORTS_3D_LOOK || "stage"), samples: Number(opt("samples", 6)),
+  look: opt("look", process.env.SHORTS_3D_LOOK || "stage"), samples: Number(opt("samples", 4)),
   ffmpeg: opt("ffmpeg", process.env.FFMPEG_BIN || "ffmpeg"), quality: Number(opt("quality", 0.93)),
 };
 if (!args.job) { console.error("usage: render.mjs --job job.json --output out.mp4"); process.exit(2); }

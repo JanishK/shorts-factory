@@ -19,7 +19,7 @@ change it). Then Dashboard > Settings > **Renderer** > `3d`. Render the queue no
   stage lamps with visible beams and haze, soft shadows, bloom, grain. Built from the job automatically: each scene is a painted
   backdrop and ground flats sliding in, its icon flown in on rods, the mascot pushed along a floor slot (it hops, blinks and
   talks with the narration), and an easel card carrying the scene's line (a counting number on big-number scenes). The
-  lamp colour changes with each scene. Frames are averaged from several sub-renders (`--samples`, default 6) for motion blur,
+  lamp colour changes with each scene. Frames are averaged from several sub-renders (`--samples`, default 4: about 0.5 s/frame on the Mac mini, ~15 min for a 60 s Short; 6 is a little smoother and slower) for motion blur,
   depth of field and soft shadows. Source: `stage/stage.js` (the rendering kit) and `stage/spotlight.js` (the look).
 - `classic`: the plain port of the Blender scene below (`SHORTS_3D_LOOK=classic` or `--look classic`).
 
