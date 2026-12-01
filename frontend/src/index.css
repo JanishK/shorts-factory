@@ -12,3 +12,16 @@
   .th { @apply px-4 py-2.5 text-left text-xs font-medium uppercase tracking-wide text-zinc-500; }
   .td { @apply px-4 py-3 text-sm; }
 }
+
+@layer base {
+  html { -webkit-text-size-adjust: 100%; }
+  body { overflow-x: hidden; }
+}
+
+/* Phones: 16px inputs stop iOS zooming on focus; bigger tap targets; no sideways page scroll. */
+@media (max-width: 639px) {
+  .input { font-size: 16px; min-height: 2.5rem; }
+  .btn { min-height: 2.25rem; }
+  .td, .th { padding-left: 0.75rem; padding-right: 0.75rem; }
+  pre { white-space: pre-wrap; word-break: break-word; }
+}

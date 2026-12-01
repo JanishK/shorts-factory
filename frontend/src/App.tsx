@@ -127,17 +127,17 @@ export default function App() {
       {open && (
         <div className="fixed inset-0 z-40 lg:hidden">
           <div className="absolute inset-0 bg-black/60" onClick={() => setOpen(false)} />
-          <aside className="absolute inset-y-0 left-0 w-64 border-r border-ink-800 bg-ink-900">{sidebar}</aside>
+          <aside className="absolute inset-y-0 left-0 w-64 max-w-[85vw] overflow-y-auto border-r border-ink-800 bg-ink-900">{sidebar}</aside>
         </div>
       )}
       <main className="min-w-0 flex-1">
-        <div className="flex items-center gap-3 border-b border-ink-800 px-4 py-3 lg:hidden">
-          <button className="btn-ghost px-2" onClick={() => setOpen(!open)} aria-label="Menu">
+        <div className="sticky top-0 z-30 flex items-center gap-3 border-b border-ink-800 bg-ink-950/95 px-4 pb-3 pt-[max(0.75rem,env(safe-area-inset-top))] backdrop-blur lg:hidden">
+          <button className="btn-ghost px-3" onClick={() => setOpen(!open)} aria-label="Menu">
             {open ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
           </button>
           <span className="text-sm font-semibold">Shorts Factory</span>
         </div>
-        <div className="mx-auto max-w-7xl px-4 py-8 sm:px-8">
+        <div className="mx-auto max-w-7xl px-4 pb-[max(2rem,env(safe-area-inset-bottom))] pt-5 sm:px-8 sm:py-8">
           <Routes>
             <Route path="/" element={<Dashboard />} />
             <Route path="/trends" element={<Trends />} />

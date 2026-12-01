@@ -131,7 +131,7 @@ class TrendDiscoveryAgent(BaseAgent):
 
         # Low-usage rule: if enough ideas are already waiting for review, collect
         # topics (cheap, no model calls) but research none of them this run.
-        waiting = db.scalar(select(func.count()).select_from(VideoIdea).where(VideoIdea.status == "proposed")) or 0
+        waiting = db.scalar(select(func.count()).select_from(VideoIdea).where(VideoIdea.status == "proposed", VideoIdea.needs_longer_format.is_(False))) or 0
         if waiting >= s["idea_backlog_size"]:
             ctx.log("info", f"{new} new, {updated} seen again; research skipped: {waiting} ideas already waiting for review")
             return StageResult(output={

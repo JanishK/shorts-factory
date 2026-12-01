@@ -17,9 +17,13 @@ An autonomous, multi-agent production system for original animated YouTube Short
 | [Limitations](docs/LIMITATIONS.md) | Platform, content and technical risks with mitigations |
 | [Roadmap](docs/ROADMAP.md) | Phases 1-6, what's done, what's next |
 | [Low usage](docs/LOW_USAGE.md) | How ongoing production avoids paid calls and wasted compute |
+| [Remote access & Mac](docs/REMOTE_ACCESS.md) | Free Cloudflare Tunnel for phone access, running on macOS |
 | [Decisions](docs/DECISIONS.md) | Why things are built the way they are |
 
 ## Quick start (Docker)
+
+Windows, Mac or Linux, one command: `python scripts/setup.py` (checks Docker, writes `.env`, starts everything).
+Manual steps:
 
 ```bash
 cp .env.example .env          # no keys required
@@ -76,3 +80,9 @@ cd ../frontend && npm run build        # type-check + production build
 - Paid API spend capped per day and per month ($0 by default: Tier 1).
 - Credentials only in environment variables; never stored in the database or shown in the UI.
 - Do not expose this to the internet: it has no login yet (Phase 4).
+
+## Running unattended (Windows)
+
+`python ops\watchdog.py --install` once, then log out and back in (or run `python ops\watchdog.py` now). Every 5 minutes it restarts Docker or broken containers, keeps up to 4 videos waiting for your approval (it never approves publishing), and refreshes YouTube stats hourly. It writes a summary to `ops/status.md` and a log to `ops/watchdog.log`. Set `WATCHDOG_TARGET` to change the 4.
+
+`python ops\agents.py` runs or inspects any agent (`list`, `status`, `errors`, `discover`, `produce`, `analytics`, `run ID`, `retry ID`). Problems pop up as a Windows notification and are listed in `ops/alerts.md`.

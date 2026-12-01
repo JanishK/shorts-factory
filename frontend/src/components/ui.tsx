@@ -5,7 +5,7 @@ export function PageHeader({ title, subtitle, actions }: { title: string; subtit
   return (
     <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight text-white">{title}</h1>
+        <h1 className="text-xl font-semibold sm:text-2xl tracking-tight text-white">{title}</h1>
         {subtitle && <p className="mt-1 text-sm text-zinc-400">{subtitle}</p>}
       </div>
       {actions && <div className="flex items-center gap-2">{actions}</div>}
@@ -22,19 +22,19 @@ export function Card({ title, children, className = "", right }: { title?: strin
           {right}
         </header>
       )}
-      <div className="p-5">{children}</div>
+      <div className="p-4 sm:p-5">{children}</div>
     </section>
   );
 }
 
 export function Stat({ label, value, hint, icon }: { label: string; value: ReactNode; hint?: string; icon?: ReactNode }) {
   return (
-    <div className="card animate-fadein p-5">
+    <div className="card animate-fadein p-4 sm:p-5">
       <div className="flex items-center justify-between text-xs font-medium uppercase tracking-wide text-zinc-500">
         {label}
         {icon && <span className="text-accent-violet">{icon}</span>}
       </div>
-      <div className="mt-2 text-3xl font-semibold tabular-nums text-white">{value}</div>
+      <div className="mt-2 text-2xl font-semibold sm:text-3xl tabular-nums text-white">{value}</div>
       {hint && <div className="mt-1 text-xs text-zinc-500">{hint}</div>}
     </div>
   );

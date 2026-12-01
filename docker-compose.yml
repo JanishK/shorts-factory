@@ -32,7 +32,7 @@ services:
       DATABASE_URL: postgresql+psycopg://shorts:${POSTGRES_PASSWORD:-shorts}@db:5432/shorts
       MEDIA_ROOT: /app/media
       PIPER_VOICES_DIR: /app/media/voices
-      OLLAMA_BASE_URL: http://ollama:11434
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://ollama:11434}
     volumes: [media:/app/media]
     depends_on:
       db: { condition: service_healthy }
@@ -50,7 +50,7 @@ services:
       DATABASE_URL: postgresql+psycopg://shorts:${POSTGRES_PASSWORD:-shorts}@db:5432/shorts
       MEDIA_ROOT: /app/media
       PIPER_VOICES_DIR: /app/media/voices
-      OLLAMA_BASE_URL: http://ollama:11434
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://ollama:11434}
     volumes: [media:/app/media]
     depends_on:
       api: { condition: service_healthy }  # api runs the migrations first
@@ -60,6 +60,27 @@ services:
     build: ./frontend
     depends_on: [api]
     ports: ["127.0.0.1:8080:80"]
+
+  # Free remote access (Cloudflare Tunnel). Off by default; enable with:
+  #   docker compose --profile remote up -d
+  # Needs TUNNEL_TOKEN in .env, DASHBOARD_PASSWORD set, and DASHBOARD_URL=https://<your hostname>.
+  # See docs/REMOTE_ACCESS.md. Outbound-only: no router ports are opened.
+  cloudflared:
+    image: cloudflare/cloudflared:2024.12.2
+    profiles: ["remote"]
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:-}
+    depends_on: [web]
+    restart: unless-stopped
+
+  # Zero-setup temporary tunnel: no account or domain, but the https://*.trycloudflare.com
+  # address changes on every restart. Find it with: docker compose logs cloudflared-quick
+  cloudflared-quick:
+    image: cloudflare/cloudflared:2024.12.2
+    profiles: ["quick"]
+    command: tunnel --no-autoupdate --url http://web:80
+    depends_on: [web]
 
 volumes:
   pgdata:

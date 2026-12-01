@@ -10,3 +10,9 @@ dist/
 /backend/voices/
 *.log
 .venv/
+ops/status.md
+ops/watchdog.log
+ops/alerts.md
+docker-compose.override.yml
+ops/launchd.*.log
+ops/benchmark.md
