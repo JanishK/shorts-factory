@@ -398,10 +398,10 @@ def build_scene(i, spec, P, dyn_out):
             text(body, size, dark, root, (0.2, -0.2, 2.3), extrude=0.05)
         icon((2.6, 0, -1.6), 0.5)
     elif tpl == "title":
-        icon((0, 0, 4.4), 1.1)
+        icon((0, 0, 4.0), 1.0)
         if emph:
             body, size = wrap_fit(emph.upper())
-            text(body, size, mt, root, (0, 0, 1.0), extrude=0.12)
+            text(body, size, mt, root, (0, 0, 0.8), extrude=0.12)
     else:  # icon
         icon((0, 0, 3.1), 1.6)
         if emph:
@@ -670,7 +670,8 @@ def main():
                         m = o.matrix_world.to_3x3()
                         face, up = (m @ Vector((0, 0, 1))).normalized(), (m @ Vector((0, 1, 0))).normalized()
                         to_cam = (cam_o.matrix_world.translation - o.matrix_world.translation).normalized()
-                        if face.dot(to_cam) < 0.85 or up.z < 0.9:
+                        spinning = o.parent is not None and o.parent.name.startswith("icon_spin")  # icons turn up to ~30 degrees
+                        if face.dot(to_cam) < (0.6 if spinning else 0.85) or up.z < 0.9:
                             issues.append(f"{tag}: text '{o.data.body[:12]}' is turned the wrong way")
                 if sp.get("template") != "mascot":
                     dr = rect(dot_meshes)
@@ -697,6 +698,8 @@ def main():
             base, centre = cam_o.location.copy(), tgt.location.copy()
             off, r0 = base - centre, SC.render.resolution_percentage
             SC.render.resolution_percentage = 30
+            if hasattr(SC.render.image_settings, "media_type"):
+                SC.render.image_settings.media_type = "IMAGE"
             SC.render.image_settings.file_format = "PNG"
             for name, az in (("camera", None), ("front", 0), ("three_quarter", 45), ("side", 90)):
                 if az is not None:
@@ -727,15 +730,22 @@ def main():
 
     if args["still"] is not None:
         SC.frame_set(args["still"])
+        if hasattr(r.image_settings, "media_type"):
+            r.image_settings.media_type = "IMAGE"
         r.image_settings.file_format = "PNG"
         r.filepath = args["png"]
         bpy.ops.render.render(write_still=True)
         return
     out = os.path.abspath(args["output"])
+    if hasattr(r.image_settings, "media_type"):  # Blender 5.x: choose "video" before the FFMPEG file format
+        r.image_settings.media_type = "VIDEO"
     r.image_settings.file_format = "FFMPEG"
-    r.ffmpeg.format, r.ffmpeg.codec = "MPEG4", "H264"
-    r.ffmpeg.constant_rate_factor, r.ffmpeg.ffmpeg_preset = "HIGH", "GOOD"
-    r.ffmpeg.audio_codec = "NONE"
+    for attr, val in (("format", "MPEG4"), ("codec", "H264"), ("constant_rate_factor", "HIGH"),
+                      ("ffmpeg_preset", "GOOD"), ("audio_codec", "NONE")):
+        try:
+            setattr(r.ffmpeg, attr, val)
+        except (TypeError, AttributeError):  # a setting that this Blender version names differently keeps its default
+            pass
     stem = os.path.splitext(out)[0]
     r.filepath = stem + "_"
     SC.frame_set(0)
