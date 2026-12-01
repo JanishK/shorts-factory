@@ -53,20 +53,23 @@ class AnalyticsAgent(BaseAgent):
             if start > final_through:
                 continue
             have = {(a.snapshot, a.day) for a in db.scalars(select(VideoAnalytics).where(VideoAnalytics.video_id == rec.video_id))}
+            chan = youtube.connected_channel(db, rec.channel_id) if rec.channel_id else None
+            if rec.channel_id and chan is None:
+                continue  # that channel was disconnected: nothing to read it with
             filt = f"video=={rec.external_id}"
             for snap, days in MILESTONES.items():
                 end = start + timedelta(days=days - 1)
                 if end > final_through or (snap, end) in have:
                     continue
-                rows = youtube.analytics_report(db, startDate=start.isoformat(), endDate=end.isoformat(), metrics=METRICS,
+                rows = youtube.analytics_report(db, chan, startDate=start.isoformat(), endDate=end.isoformat(), metrics=METRICS,
                                                 filters=filt)
                 calls += 1
                 row = VideoAnalytics(video_id=rec.video_id, publishing_record_id=rec.id, snapshot=snap, day=end)
                 _apply(row, rows[0] if rows else {})
                 if snap == "7d":
-                    curve = youtube.analytics_report(db, startDate=start.isoformat(), endDate=end.isoformat(),
+                    curve = youtube.analytics_report(db, chan, startDate=start.isoformat(), endDate=end.isoformat(),
                                                      metrics="audienceWatchRatio", dimensions="elapsedVideoTimeRatio", filters=filt)
-                    sources = youtube.analytics_report(db, startDate=start.isoformat(), endDate=end.isoformat(),
+                    sources = youtube.analytics_report(db, chan, startDate=start.isoformat(), endDate=end.isoformat(),
                                                        metrics="views", dimensions="insightTrafficSourceType", filters=filt)
                     calls += 2
                     row.retention_curve = [[float(r["elapsedVideoTimeRatio"]), float(r["audienceWatchRatio"])] for r in curve]
@@ -77,7 +80,7 @@ class AnalyticsAgent(BaseAgent):
             last_daily = max((d for s, d in have if s == "daily" and d), default=start - timedelta(days=1))
             d_from, d_to = last_daily + timedelta(days=1), min(final_through, start + timedelta(days=DAILY_WINDOW - 1))
             if d_from <= d_to:
-                rows = youtube.analytics_report(db, startDate=d_from.isoformat(), endDate=d_to.isoformat(), metrics=METRICS,
+                rows = youtube.analytics_report(db, chan, startDate=d_from.isoformat(), endDate=d_to.isoformat(), metrics=METRICS,
                                                 dimensions="day", filters=filt, sort="day")
                 calls += 1
                 for r in rows:

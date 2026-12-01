@@ -4,7 +4,7 @@ from pathlib import Path
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
-from sqlalchemy import or_, select
+from sqlalchemy import func, or_, select
 
 from app import audit
 from app.api.deps import ACTOR, DB
@@ -141,6 +141,53 @@ def decide_video(video_id: int, body: Decision, db: DB):
     audit.record(db, ACTOR, f"video.{body.decision}", "video", v.id, note=body.note)
     db.commit()
     return row(v)
+
+
+class BatchPublish(BaseModel):
+    video_ids: list[int] | None = None       # default: every video waiting for approval
+    channel_ids: list[int] | None = None     # default: every connected, enabled channel
+
+
+@router.post("/videos/publish-batch")
+def publish_batch(body: BatchPublish, db: DB):
+    """Approve many videos at once and spread them over the connected channels.
+
+    Videos are dealt out round-robin (each video goes to exactly one channel, never the same video
+    to several). The publisher then gives each its slot, honouring each channel's own slots and daily
+    cap and the shared YouTube upload quota; whatever the quota cannot take today waits and retries.
+    """
+    from app import youtube
+    chans = [c for c in youtube.connected_channels(db, only_enabled=True)
+             if body.channel_ids is None or c.id in body.channel_ids]
+    if not chans:
+        raise HTTPException(409, "No connected, enabled channel to publish to. Connect one in Settings.")
+    q = select(Video).where(Video.status == "awaiting_approval").order_by(Video.id)
+    if body.video_ids is not None:
+        q = q.where(Video.id.in_(body.video_ids))
+    approved, skipped = [], []
+    # Start dealing from the channel with the least queued, so repeated batches stay balanced.
+    load = {c.id: db.scalar(select(func.count()).select_from(Video).where(
+        Video.channel_id == c.id, Video.scheduled_for > engine.utcnow())) or 0 for c in chans}
+    for v in db.scalars(q):
+        run = db.scalar(select(PipelineRun).where(PipelineRun.video_id == v.id, PipelineRun.status == "awaiting_approval"))
+        target = min(chans, key=lambda c: (load[c.id], c.id))
+        try:
+            v.status, v.approved_at, v.channel_id = "approved", engine.utcnow(), target.id
+            if run:
+                engine.approve_publishing(db, run.id, ACTOR)
+        except engine.PipelineError as e:
+            db.rollback()
+            skipped.append({"video_id": v.id, "reason": str(e)})
+            continue
+        load[target.id] += 1
+        approved.append({"video_id": v.id, "channel_id": target.id, "channel": target.name})
+        audit.record(db, ACTOR, "video.approved", "video", v.id, note=f"batch, channel {target.name}")
+    db.commit()
+    left = max(0, youtube.DAILY_QUOTA - youtube.quota_used_today(db)) // youtube.COST["videos.insert"]
+    return {"approved": approved, "skipped": skipped, "uploads_left_today": left,
+            "note": (f"{len(approved)} video(s) queued over {len(chans)} channel(s). Only {left} more upload(s) fit in today's "
+                     "YouTube quota; the rest are scheduled for later and retried automatically.") if approved else
+                    "Nothing was waiting for approval."}
 
 
 class ScriptEdit(BaseModel):

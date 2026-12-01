@@ -91,3 +91,10 @@ Chosen by Janish on 28 Nov 2026 after the local 7B model kept writing scripts of
 - **How:** `tools/threejs/` consumes the same job files and writes the same `done/<key>.mp4`, progress and report files,
   so the pipeline, QC gate, 2D fallback and dashboard progress are unchanged. `render_worker.py --backend blender` keeps the old path.
 - **Trade-offs:** lighting is simpler than Blender's path-traced-style EEVEE look; the font is Impact on macOS, otherwise bundled Liberation Sans Bold.
+
+## Multiple YouTube channels (2026-12-01)
+
+- Each connected Google account/channel is a `channels` row with its own encrypted token, a pause switch, an optional daily upload cap and optional own publish slots (default: the global slots). Reconnecting a known channel updates it; "Add another channel" adds one.
+- A video goes to exactly one channel (`videos.channel_id`), chosen when it is published: the channel whose queue frees a slot soonest. We never upload the same video to several channels, which keeps clear of YouTube's repetitive-content policy. Genuinely different content per channel needs per-channel niches in the discovery/strategy stages (not built yet; `channels.niche` is stored but not used).
+- Quota is per Google Cloud project, not per channel: all channels share one OAuth client, so about 6 uploads a day (1,600 of 10,000 units each) in total. More volume needs a quota extension request or a second Cloud project with its own OAuth client (not built).
+- "Approve and publish all waiting" (`POST /api/videos/publish-batch`) approves every waiting video and deals them round-robin over the enabled channels; slots, caps and quota decide when each goes out, and quota overflow retries automatically.
