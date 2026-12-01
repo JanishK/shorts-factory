@@ -50,7 +50,7 @@ Prerequisites: Docker Desktop for Mac (tick "Start Docker Desktop when you sign 
 - **Stays awake:** the launchd agent runs the watchdog under `caffeinate`, so the Mac won't sleep on power. Closing the lid
   on a MacBook still sleeps it unless an external display is attached; leave the lid open for 24/7.
 - **Remote access:** Tailscale or the Cloudflare tunnel above work the same on a Mac (`brew install tailscale`, or the App Store app).
-- **RAM:** 16 GB is comfortable; 8 GB works with `qwen2.5:7b` but give Docker Desktop about 4 GB (Settings > Resources) and keep one video in production at a time.
+- **M4 with 16 GB (your Mac):** a good fit. `qwen2.5:7b` (about 5 GB) runs on the GPU natively; set Docker Desktop > Settings > Resources to 4 GB memory and 4 CPUs so Ollama, FFmpeg rendering and Docker never compete. The watchdog already produces one video at a time. 8 GB Macs would need a smaller model.
 - **Blender (3D step):** the 3D work is being built in a separate thread. It will use a configurable `BLENDER_BIN`
   and prefer running inside the container; on a Mac you would otherwise `brew install --cask blender`.
 - Logs: `ops/status.md`, `ops/watchdog.log`, `ops/launchd.err.log`. Remove autostart: `launchctl unload ~/Library/LaunchAgents/com.shortsfactory.watchdog.plist`.
