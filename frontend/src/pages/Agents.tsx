@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Play } from "lucide-react";
-import { patch, post, useApi, type AgentInfo, type Idea, type Run } from "../api";
+import { patch, post, useApi, type AgentInfo, type Idea, type RenderProgress, type Run } from "../api";
 import { Badge, Card, ErrorBox, PageHeader, ago } from "../components/ui";
 import { RunList } from "../components/RunList";
 import { AgentGraph, STATE_STYLE, rgbVar } from "../components/AgentGraph";
@@ -9,6 +9,7 @@ export default function Agents() {
   const agents = useApi<AgentInfo[]>("/agents", 3000);
   const runs = useApi<Run[]>("/pipeline-runs?limit=15", 3000);
   const ideas = useApi<Idea[]>("/ideas?limit=200");
+  const render = useApi<RenderProgress[]>("/render3d/progress", 3000);
   const titles = Object.fromEntries((ideas.data ?? []).map((i) => [i.id, i.topic_title || i.title]));
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
@@ -52,7 +53,7 @@ export default function Agents() {
         ))}
         <span className="text-zinc-500">· tap an agent for details · lines glow where work is flowing</span>
       </div>
-      <AgentGraph agents={list} runs={runs.data ?? []} titles={titles} selected={sel} onSelect={setSel} />
+      <AgentGraph agents={list} runs={runs.data ?? []} render={render.data ?? []} titles={titles} selected={sel} onSelect={setSel} />
       {chosen && (
         <Card title={chosen.name} className="mt-4" right={
           <label className="flex cursor-pointer items-center gap-2 text-xs text-zinc-400">

@@ -21,6 +21,7 @@ import os
 import random
 import re
 import sys
+import time
 
 import bpy
 import bmesh
@@ -477,13 +478,13 @@ def build_particles(P, n=22):
 # ------------------------------------------------------------------- main
 def parse_args():
     argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
-    a = {"job": None, "output": None, "engine": "EEVEE", "samples": 16, "frames": None, "still": None, "png": None, "scale": 100, "verify": False, "report": None, "preview_dir": None}
+    a = {"job": None, "output": None, "engine": "EEVEE", "samples": 16, "frames": None, "still": None, "png": None, "scale": 100, "verify": False, "report": None, "preview_dir": None, "progress": None}
     it = iter(argv)
     for k in it:
         key = k.lstrip("-")
         if key == "verify":
             a["verify"] = True
-        elif key in ("job", "output", "engine", "png", "report"):
+        elif key in ("job", "output", "engine", "png", "report", "progress"):
             a[key] = next(it)
         elif key == "preview-dir":
             a["preview_dir"] = next(it)
@@ -605,6 +606,31 @@ def main():
             update(scene.frame_current / fps)
 
     bpy.app.handlers.frame_change_pre.append(on_frame)
+
+    prog = {"phase": "checking", "started_at": time.time(), "first_at": None, "frames_done": 0, "total": nframes}
+
+    def write_progress():
+        """Tell the pipeline how far along we are (frames done out of total); the dashboard shows it as a percentage."""
+        if not args["progress"]:
+            return
+        prog["updated_at"] = time.time()
+        tmp = args["progress"] + ".tmp"
+        try:
+            with open(tmp, "w") as f:
+                json.dump(prog, f)
+            os.replace(tmp, args["progress"])
+        except OSError:
+            pass
+
+    def on_frame_done(scene, *_):
+        if prog["phase"] != "rendering":
+            return  # the preview stills do not count
+        prog["frames_done"] = scene.frame_current - scene.frame_start + 1
+        prog["first_at"] = prog["first_at"] or time.time()
+        write_progress()
+
+    bpy.app.handlers.render_post.append(on_frame_done)
+    write_progress()
 
     r = SC.render
     r.resolution_x, r.resolution_y, r.resolution_percentage = W, H, args["scale"]
@@ -737,6 +763,8 @@ def main():
         bpy.ops.render.render(write_still=True)
         return
     out = os.path.abspath(args["output"])
+    prog["phase"] = "rendering"
+    write_progress()
     if hasattr(r.image_settings, "media_type"):  # Blender 5.x: choose "video" before the FFMPEG file format
         r.image_settings.media_type = "VIDEO"
     r.image_settings.file_format = "FFMPEG"

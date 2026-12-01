@@ -9,6 +9,7 @@ from app import audit
 from app.api.deps import ACTOR, DB
 from app.api.serializers import execution, row, run as run_json
 from app.config import get_settings
+from app.media import render3d
 from app.integrations import INTEGRATIONS, resolve, status as integ_status
 from app.models import Agent, AgentExecution, PipelineRun, VideoIdea, WorkerHeartbeat
 from app.orchestrator import engine
@@ -67,6 +68,12 @@ def list_agents(db: DB):
             "last_error": last_error,
         })
     return out
+
+
+@router.get("/render3d/progress")
+def render3d_progress():
+    """Live progress of the Blender 3D renders that are queued or running (frames done out of total, with an ETA)."""
+    return render3d.progress(get_settings().media_root)
 
 
 class AgentPatch(BaseModel):

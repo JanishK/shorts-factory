@@ -118,6 +118,15 @@ export function Loading() {
   return <div className="skeleton h-24 w-full rounded-xl" />;
 }
 
+/** "3D render 42% · about 6 min left" style text for a Blender render. */
+export function renderText(r: { state: string; percent: number; eta_s: number | null; frame: number; total: number }): string {
+  if (r.state === "queued") return "3D render queued, starts at the next render run";
+  if (r.state === "checking") return "3D render: checking the scene";
+  if (r.state === "stalled") return "3D render stopped reporting; is the render worker running?";
+  const left = r.eta_s == null ? "" : r.eta_s < 90 ? " · about 1 min left" : ` · about ${Math.round(r.eta_s / 60)} min left`;
+  return `3D render ${r.percent}%${left}`;
+}
+
 export function ago(iso: string | null | undefined): string {
   if (!iso) return "—";
   const s = (Date.now() - new Date(iso).getTime()) / 1000;

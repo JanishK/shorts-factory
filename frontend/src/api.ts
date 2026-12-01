@@ -101,6 +101,16 @@ export interface Run {
   stages: Stage[];
 }
 
+export interface RenderProgress {
+  key: string;
+  video_id: number | null;
+  state: "queued" | "checking" | "rendering" | "stalled";
+  percent: number;
+  frame: number;
+  total: number;
+  eta_s: number | null;
+}
+
 export interface AgentInfo {
   id: number;
   key: string;

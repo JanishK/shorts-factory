@@ -130,3 +130,32 @@ def test_scene_script_builds_and_animates_every_template(tmp_path):
     finally:
         sys.argv = old
     assert png.exists() and png.stat().st_size > 1000
+
+
+def test_progress_reports_percent_and_eta_for_the_dashboard(tmp_path, client):
+    import time
+    job = render3d.build_job("educational_3d", SCENES, WORDS, 4.0)
+    key = render3d.job_key(job)
+    render3d.request(tmp_path, job, key, video_id=7)
+    assert render3d.job_progress(tmp_path, key)["state"] == "queued"
+    done = tmp_path / "render3d" / "done"
+    now = time.time()
+    (done / f"{key}.progress.json").write_text(json.dumps(
+        {"phase": "rendering", "frames_done": 300, "total": 1200, "first_at": now - 60, "updated_at": now}))
+    p = render3d.job_progress(tmp_path, key, now)
+    assert (p["video_id"], p["state"], p["percent"], p["frame"], p["total"]) == (7, "rendering", 25, 300, 1200)
+    assert 170 <= p["eta_s"] <= 190  # 60 s for 299 frames: about 180 s for the remaining 900
+    assert render3d.progress(tmp_path, now)[0]["key"] == key
+    assert render3d.job_progress(tmp_path, key, now + 700)["state"] == "stalled"
+    fake_blender_clip(render3d.clip_path(tmp_path, key), 1)
+    assert render3d.progress(tmp_path, now) == []  # finished jobs drop off the list
+
+
+def test_progress_endpoint(client, tmp_path, monkeypatch):
+    from app.config import get_settings
+    monkeypatch.setattr(get_settings(), "media_root", str(tmp_path))
+    assert client.get("/api/render3d/progress").json() == []
+    job = render3d.build_job("educational_3d", SCENES, WORDS, 4.0)
+    render3d.request(tmp_path, job, render3d.job_key(job), video_id=3)
+    body = client.get("/api/render3d/progress").json()
+    assert body[0]["video_id"] == 3 and body[0]["state"] == "queued" and body[0]["percent"] == 0

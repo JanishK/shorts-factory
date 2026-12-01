@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { motion } from "framer-motion";
 import { ChevronDown, Maximize2, Minus, Plus } from "lucide-react";
-import type { AgentInfo, Run } from "../api";
-import { ago } from "./ui";
+import type { AgentInfo, RenderProgress, Run } from "../api";
+import { ago, renderText } from "./ui";
 
 export type NodeState = "idle" | "queued" | "running" | "done" | "failed" | "waiting" | "off";
 
@@ -70,8 +70,8 @@ const EDGE_COLORS: Record<string, string> = { idle: rgbVar("line-strong"), worki
 const LANES = ["1 · Discover and plan", "2 · Write and produce", "3 · Check, review and publish", "4 · Learn and improve"];
 const MIN_K = 0.3, MAX_K = 2.5, PAD = 24;
 
-export function AgentGraph({ agents, runs, titles = {}, selected, onSelect }: {
-  agents: AgentInfo[]; runs: Run[]; titles?: Record<number, string>; selected: string | null; onSelect: (key: string) => void;
+export function AgentGraph({ agents, runs, render = [], titles = {}, selected, onSelect }: {
+  agents: AgentInfo[]; runs: Run[]; render?: RenderProgress[]; titles?: Record<number, string>; selected: string | null; onSelect: (key: string) => void;
 }) {
   const byKey = useMemo(() => Object.fromEntries(agents.map((a) => [a.key, a])), [agents]);
   const info = useMemo(() => deriveStates(agents, runs), [agents, runs]);
@@ -95,12 +95,12 @@ export function AgentGraph({ agents, runs, titles = {}, selected, onSelect }: {
       const done = r.stages.filter((x) => x.status === "succeeded").length;
       const gate = r.status === "awaiting_approval";
       return {
-        id: r.id, done, total: r.stages.length || 1,
+        id: r.id, done, total: r.stages.length || 1, rp: r.video_id != null ? render.find((x) => x.video_id === r.video_id) ?? null : null,
         video: r.video_idea_id && titles[r.video_idea_id] ? titles[r.video_idea_id] : r.kind === "discovery" ? "Finding trending topics" : `Run #${r.id}`,
         kind: r.kind, agent: gate ? "Waiting for your approval" : nameOf(cur?.stage ?? r.current_stage) ?? "Starting", gate,
       };
     });
-  }, [runs, titles, byKey]);
+  }, [runs, titles, byKey, render]);
   const fit = useCallback(() => {
     const el = box.current; if (!el) return;
     const k = Math.max(MIN_K, Math.min(1.1, Math.min((el.clientWidth - 2 * PAD) / width, (el.clientHeight - 2 * PAD) / height)));
@@ -257,7 +257,8 @@ export function AgentGraph({ agents, runs, titles = {}, selected, onSelect }: {
                   <span className="truncate" style={{ color: rgbVar(w.gate ? "warning-text" : "working-text") }}>{w.agent}</span>
                   <span className="ml-auto capitalize text-zinc-500">{w.kind}</span>
                 </div>
-                <div className="mt-1 h-1 overflow-hidden rounded-full bg-ink-800"><motion.div className="h-full rounded-full" style={{ background: rgbVar(w.gate ? "warning" : "working") }} initial={false} animate={{ width: `${(w.done / w.total) * 100}%` }} transition={{ type: "spring", stiffness: 120, damping: 20 }} /></div>
+                <div className="mt-1 h-1 overflow-hidden rounded-full bg-ink-800"><motion.div className="h-full rounded-full" style={{ background: rgbVar(w.gate ? "warning" : "working") }} initial={false} animate={{ width: `${w.rp && w.rp.state === "rendering" ? w.rp.percent : (w.done / w.total) * 100}%` }} transition={{ type: "spring", stiffness: 120, damping: 20 }} /></div>
+                {w.rp && <div className="mt-1 truncate text-[11px] tabular-nums text-zinc-400">{renderText(w.rp)}</div>}
               </li>
             ))}
           </ul>
