@@ -9,6 +9,7 @@ import time
 import urllib.parse
 from datetime import UTC, datetime
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import httpx
 from sqlalchemy import delete, func, select
@@ -37,8 +38,16 @@ def _client() -> httpx.Client:
 
 
 # ------------------------------- quota ------------------------------------- #
+QUOTA_TZ = ZoneInfo("America/Los_Angeles")  # YouTube resets the daily quota at midnight Pacific time
+
+
+def quota_day():
+    """The quota day we are in. Counting by UTC date would block uploads for hours after YouTube's reset."""
+    return datetime.now(QUOTA_TZ).date()
+
+
 def quota_used_today(db: Session) -> int:
-    today = datetime.now(UTC).date()
+    today = quota_day()
     return int(db.scalar(select(func.coalesce(func.sum(ApiUsage.units), 0)).where(
         ApiUsage.day == today, ApiUsage.service == "youtube")) or 0)
 
@@ -48,7 +57,7 @@ def spend_quota(db: Session, operation: str) -> None:
     used = quota_used_today(db)
     if used + units > DAILY_QUOTA:
         raise BudgetExceeded(f"YouTube API quota for today would be exceeded ({used}+{units} of {DAILY_QUOTA} units)")
-    db.add(ApiUsage(day=datetime.now(UTC).date(), service="youtube", operation=operation, units=units))
+    db.add(ApiUsage(day=quota_day(), service="youtube", operation=operation, units=units))
     db.flush()
 
 
