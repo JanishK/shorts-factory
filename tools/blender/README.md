@@ -45,3 +45,8 @@ lands, the mascot overlapping text or icons, or text turned the wrong way. It al
 While a render runs, `scene3d.py --progress` writes frames done out of total to `media/render3d/done/<key>.progress.json`.
 The dashboard shows it as a percentage with a progress bar and an estimated time left (Agents > Now working, and the
 Studio video card). The API is `GET /api/render3d/progress`.
+
+## Layout auto-fit
+Before rendering, `scene3d.py` checks every scene at eight moments of its camera move and shrinks the scene (about 7% at a
+time) until its content is inside the safe area and clear of the mascot. Big numbers also size themselves to their length.
+The preflight check stays as the safety net.
