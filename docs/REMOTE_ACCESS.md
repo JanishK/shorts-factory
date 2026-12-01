@@ -43,6 +43,7 @@ Yes, everything runs on a Mac, Apple Silicon included. Every image in `docker-co
 git clone https://github.com/janishk/shorts-factory && cd shorts-factory
 python3 scripts/setup.py          # checks Docker, writes .env, installs native Ollama via Homebrew, starts the stack
 python3 ops/watchdog.py --install # launchd agent: starts at login, restarts if it dies, keeps the Mac awake
+python3 ops/benchmark.py          # optional: times a real run and projects videos per day
 ```
 Prerequisites: Docker Desktop for Mac (tick "Start Docker Desktop when you sign in") and, for a smooth setup, Homebrew.
 - **Ollama runs natively**, not in Docker, because Docker on a Mac cannot use the GPU. `setup.py` handles this
