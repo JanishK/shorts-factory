@@ -34,6 +34,14 @@ class BudgetExceeded(AgentError):
     """A spend or usage cap was reached. Blocks the run until a cap is raised or the day rolls over."""
 
 
+class WaitForExternal(AgentError):
+    """Work is being done outside the worker (e.g. the Blender renderer). Check again later; this is not a failed attempt."""
+
+    def __init__(self, message: str, retry_in: int = 1800):
+        super().__init__(message)
+        self.retry_in = retry_in
+
+
 class NotImplementedYet(AgentError):
     """The agent's logic is not built in this release. Blocks the run honestly."""
 

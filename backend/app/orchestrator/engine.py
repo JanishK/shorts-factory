@@ -39,6 +39,7 @@ from app.orchestrator.base import (
     PermanentError,
     StageContext,
     StageResult,
+    WaitForExternal,
 )
 from app.orchestrator.pipelines import APPROVAL_GATED_STAGES, MAX_REWORK_LOOPS, PIPELINES
 from app.orchestrator.registry import REGISTRY
@@ -257,6 +258,16 @@ def execute(db: Session, ex: AgentExecution, registry: dict[str, BaseAgent] | No
         result = handler.run(ctx)
         if not isinstance(result, StageResult):
             raise PermanentError(f"{handler.name} returned {type(result).__name__}, expected StageResult")
+    except WaitForExternal as e:
+        db.rollback()
+        ex = db.get(AgentExecution, ex.id)
+        ex.attempt = max(ex.attempt - 1, 0)  # waiting is not a failed attempt
+        finish("retrying")
+        ex.next_attempt_at = utcnow() + timedelta(seconds=e.retry_in)
+        ex.error = str(e)
+        _add_log(db, ex, "info", f"{e} - checking again in {e.retry_in // 60} min")
+        db.commit()
+        return ex
     except (NotImplementedYet, BudgetExceeded) as e:
         db.rollback()
         ex = db.get(AgentExecution, ex.id)

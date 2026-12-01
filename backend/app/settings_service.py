@@ -28,6 +28,8 @@ SPECS: dict[str, SettingSpec] = {
     "daily_video_target": SettingSpec(3, int, "Shorts to produce per day", min=0, max=20),
     "video_duration_seconds": SettingSpec(8, int, "Target video length in seconds", min=5, max=60),
     "animation_style": SettingSpec("auto", str, "Animation style (auto = chosen per video, or rotated during a style experiment)", choices=ANIMATION_STYLES),
+    "renderer": SettingSpec("2d", str, "Video renderer: 2d (built in, fast) or 3d (Blender on your computer, nightly; falls back to 2d if it is not ready)", choices=("2d", "3d")),
+    "renderer_3d_wait_hours": SettingSpec(20, int, "How long a Short waits for the 3D renderer before using the 2d one", min=1, max=72),
     "voice_personality": SettingSpec("curious_explainer", str, "Narrator voice (auto = rotate during a voice experiment)", choices=VOICE_PERSONALITIES),
     "voice_speed": SettingSpec(1.0, float, "Narration speed multiplier", min=0.7, max=1.4),
     "music_source": SettingSpec("generated", str, "Background music: generated (original, free), your licensed library, or none",

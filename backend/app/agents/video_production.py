@@ -15,9 +15,9 @@ from pathlib import Path
 
 from app.agents._common import current_video, video_storyboard, video_voiceover
 from app.config import get_settings
-from app.media import audio, render, tts
+from app.media import audio, render, render3d, tts
 from app.media.identity import font_name
-from app.orchestrator.base import BaseAgent, PermanentError, StageContext, StageResult, TransientError
+from app.orchestrator.base import BaseAgent, PermanentError, StageContext, StageResult, TransientError, WaitForExternal
 
 CACHE_DAYS = 14
 TARGET_LUFS, TARGET_TP = -14.0, -1.5
@@ -53,6 +53,35 @@ class VideoProductionAgent(BaseAgent):
     description = "Renders scenes with the built-in animation renderer, adds word-by-word captions, original music and sound effects, and encodes a 1080x1920 H.264 MP4."
     requires, implemented = ("renderer", "ffmpeg"), True
 
+    def _render_3d(self, ctx: StageContext, sb, vo, style: str, out_dir: Path, media: Path, ffmpeg: str) -> Path | None:
+        """Use the Blender clip when it is ready; None means "render with the 2D renderer instead"."""
+        scenes = [{**s.direction, "start_s": s.start_s, "end_s": s.end_s} for s in sb.scenes]
+        job = render3d.build_job(style, scenes, vo.word_timings, vo.duration_s or 0)
+        key = render3d.job_key(job)
+        clip = render3d.clip_path(media, key)
+        if not clip.exists():
+            err = render3d.worker_error(media, key)
+            if err:
+                ctx.log("warn", f"3D render failed ({err}); using the 2D renderer")
+                return None
+            path = render3d.request(media, job, key)
+            waited = render3d.waiting_seconds(path)
+            if waited > ctx.settings["renderer_3d_wait_hours"] * 3600:
+                ctx.log("warn", f"3D renderer has not picked this up in {waited / 3600:.0f} h; using the 2D renderer. "
+                                "Is the Blender worker scheduled? See tools/blender/README.md")
+                return None
+            raise WaitForExternal(f"Waiting for the 3D renderer (job {key[:8]}, queued {waited / 60:.0f} min ago)")
+        silent = out_dir / "video_only.mp4"
+        try:
+            render3d.add_captions(clip, silent, vo.word_timings, style, ffmpeg)
+        except (RuntimeError, OSError) as e:
+            raise TransientError(str(e)) from e
+        for s in sb.scenes:
+            s.render_status, s.asset_path = "rendered", str(clip)
+        clip.touch()
+        ctx.log("info", f"3D clip {key[:8]} captioned")
+        return silent
+
     def run(self, ctx: StageContext) -> StageResult:
         db, cfg = ctx.db, get_settings()
         ffmpeg = cfg.ffmpeg_binary
@@ -66,30 +95,38 @@ class VideoProductionAgent(BaseAgent):
         out_dir.mkdir(parents=True, exist_ok=True)
         video.status = "rendering"
 
-        clips, rendered, reused = [], 0, 0
-        for s in sb.scenes:
-            words = [w for w in vo.word_timings if s.start_s <= w["start"] < s.end_s]
-            spec = {**s.direction, "order": s.order, "start_s": s.start_s, "end_s": s.end_s}
-            path = scene_cache / f"{render.scene_key(spec, style, words)}.mp4"
-            if path.exists():
-                path.touch()
-                reused += 1
-            else:
-                try:
-                    render.render_scene(spec, style, words, path, ffmpeg)
-                except (RuntimeError, OSError) as e:
-                    raise TransientError(str(e)) from e
-                rendered += 1
-            s.render_status, s.asset_path = "rendered", str(path)
-            clips.append(path)
-        silent = render.concat(clips, out_dir / "video_only.mp4", ffmpeg)
-        ctx.log("info", f"{rendered} scene(s) rendered, {reused} reused from cache")
+        rendered = reused = 0
+        silent = None
+        rendered3d = False
+        if ctx.settings.get("renderer") == "3d":
+            silent = self._render_3d(ctx, sb, vo, style, out_dir, media, ffmpeg)  # may raise WaitForExternal
+        rendered3d = silent is not None
+        if silent is None:
+            clips = []
+            for s in sb.scenes:
+                words = [w for w in vo.word_timings if s.start_s <= w["start"] < s.end_s]
+                spec = {**s.direction, "order": s.order, "start_s": s.start_s, "end_s": s.end_s}
+                path = scene_cache / f"{render.scene_key(spec, style, words)}.mp4"
+                if path.exists():
+                    path.touch()
+                    reused += 1
+                else:
+                    try:
+                        render.render_scene(spec, style, words, path, ffmpeg)
+                    except (RuntimeError, OSError) as e:
+                        raise TransientError(str(e)) from e
+                    rendered += 1
+                s.render_status, s.asset_path = "rendered", str(path)
+                clips.append(path)
+            silent = render.concat(clips, out_dir / "video_only.mp4", ffmpeg)
+            ctx.log("info", f"{rendered} scene(s) rendered, {reused} reused from cache")
 
         voice, sr = tts.read_wav(Path(vo.file_path))
         assets = [{"kind": "voice", "path": vo.file_path, "source": f"Piper voice {vo.voice_model}",
                    "license": tts.VOICE_LICENSES.get(vo.voice_model, ""),
                    "attribution": tts.VOICE_CREDITS.get(vo.voice_model, "")},
-                  {"kind": "visuals", "path": None, "source": "Built-in renderer (original shapes and mascot)",
+                  {"kind": "visuals", "path": None,
+                   "source": "Blender 3D renderer (original shapes and mascot)" if rendered3d else "Built-in renderer (original shapes and mascot)",
                    "license": "Original artwork generated by Shorts Factory"},
                   {"kind": "font", "path": None, "source": font_name(),
                    "license": "SIL Open Font License (Inter) / Bitstream Vera licence (DejaVu)"}]
@@ -137,4 +174,4 @@ class VideoProductionAgent(BaseAgent):
             raise PermanentError("Render finished without an output file")
         ctx.log("info", f"rendered {final.name}: loudness before normalising {meas['input_i']} LUFS"
                         f"{f', pruned {pruned} old cache files' if pruned else ''}")
-        return StageResult(output={"file": str(final), "scenes_rendered": rendered, "scenes_reused": reused})
+        return StageResult(output={"file": str(final), "renderer": "3d" if rendered3d else "2d", "scenes_rendered": rendered, "scenes_reused": reused})
