@@ -72,7 +72,7 @@ export default function Agents() {
         </Card>
       )}
       <Card title="Pipeline runs" className="mt-6">
-        {runs.data && <RunList runs={runs.data} emptyText="Start a discovery run above. In Phase 1 it will stop at the first agent and say why." />}
+        {runs.data && <RunList runs={runs.data} onChange={runs.reload} emptyText="Start a discovery run above. In Phase 1 it will stop at the first agent and say why." />}
       </Card>
     </>
   );

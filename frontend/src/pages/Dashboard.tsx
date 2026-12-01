@@ -78,7 +78,7 @@ export default function Dashboard() {
 
       <div className="mt-6 grid gap-6 lg:grid-cols-3">
         <Card title="Production status" className="lg:col-span-2" right={<Link to="/agents" className="text-xs text-accent hover:underline">Agent monitoring</Link>}>
-          {runs.data && <RunList runs={runs.data} emptyText="Start a trend discovery run to see the agents work through each stage." />}
+          {runs.data && <RunList runs={runs.data} filters={false} emptyText="Start a trend discovery run to see the agents work through each stage." />}
         </Card>
         <Card title="System readiness">
           <div className="text-4xl font-semibold tracking-tight text-fg">
