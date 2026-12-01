@@ -119,7 +119,7 @@ export default function Trends() {
         {topics.loading && !topics.data && <Loading />}
         {topics.data && topics.data.length === 0 && <Empty title="No topics yet">Discovered subjects appear here with their source, trend score and growth.</Empty>}
         {topics.data && topics.data.length > 0 && (
-          <div className="-mx-5 overflow-x-auto">
+          <div className="-mx-4 overflow-x-auto sm:-mx-5">
             <table className="w-full">
               <thead><tr className="border-b border-ink-700"><th className="th w-6" /><th className="th">Subject</th><th className="th">Source</th><th className="th">Score</th><th className="th">Growth</th><th className="th">Research</th><th className="th">Decision</th><th className="th" /></tr></thead>
               <tbody className="divide-y divide-ink-700/60">

@@ -17,9 +17,13 @@ An autonomous, multi-agent production system for original animated YouTube Short
 | [Limitations](docs/LIMITATIONS.md) | Platform, content and technical risks with mitigations |
 | [Roadmap](docs/ROADMAP.md) | Phases 1-6, what's done, what's next |
 | [Low usage](docs/LOW_USAGE.md) | How ongoing production avoids paid calls and wasted compute |
+| [Remote access & Mac](docs/REMOTE_ACCESS.md) | Free Cloudflare Tunnel for phone access, running on macOS |
 | [Decisions](docs/DECISIONS.md) | Why things are built the way they are |
 
 ## Quick start (Docker)
+
+Windows, Mac or Linux, one command: `python scripts/setup.py` (checks Docker, writes `.env`, starts everything).
+Manual steps:
 
 ```bash
 cp .env.example .env          # no keys required

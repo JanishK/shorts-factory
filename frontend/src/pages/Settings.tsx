@@ -76,7 +76,7 @@ export default function Settings() {
           To connect a service, add its variables to <code className="text-zinc-300">.env</code> and restart the stack. See <code className="text-zinc-300">docs/API_REQUIREMENTS.md</code> for step-by-step setup.
         </p>
         {integrations.data && (
-          <div className="-mx-5 overflow-x-auto">
+          <div className="-mx-4 overflow-x-auto sm:-mx-5">
             <table className="w-full">
               <thead><tr className="border-b border-ink-700"><th className="th">Service</th><th className="th">Cost</th><th className="th">Phase</th><th className="th">Credentials</th><th className="th">Status</th></tr></thead>
               <tbody className="divide-y divide-ink-700/60">

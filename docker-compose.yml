@@ -61,6 +61,19 @@ services:
     depends_on: [api]
     ports: ["127.0.0.1:8080:80"]
 
+  # Free remote access (Cloudflare Tunnel). Off by default; enable with:
+  #   docker compose --profile remote up -d
+  # Needs TUNNEL_TOKEN in .env, DASHBOARD_PASSWORD set, and DASHBOARD_URL=https://<your hostname>.
+  # See docs/REMOTE_ACCESS.md. Outbound-only: no router ports are opened.
+  cloudflared:
+    image: cloudflare/cloudflared:2024.12.2
+    profiles: ["remote"]
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:-}
+    depends_on: [web]
+    restart: unless-stopped
+
 volumes:
   pgdata:
   ollama:
