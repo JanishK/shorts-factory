@@ -422,6 +422,17 @@ def test_script_retry_with_feedback_then_success(db, monkeypatch):
     assert db.query(Script).count() == 1 and fake.calls == 2
 
 
+def test_short_script_is_expanded_before_failing(db, monkeypatch):
+    short = {**GOOD_SCRIPT, "body": "Short."}
+    replies = lambda n, prompt: {"candidates": [GOOD_SCRIPT]} if "spoken words; it must have" in prompt else {"candidates": [short]}  # noqa: E731
+    fake = use_llm(monkeypatch, fake_llm({SCRIPT_KEYS: replies}))
+    idea = make_idea(db)
+    engine.create_run(db, "production", video_idea_id=idea.id)
+    db.commit()
+    drain(db, ready_registry(monkeypatch))
+    assert db.query(Script).count() == 1 and fake.calls == 2
+
+
 def test_script_too_long_flags_longer_format(db, monkeypatch):
     use_llm(monkeypatch, fake_llm({SCRIPT_KEYS: {"candidates": [LONG_SCRIPT]}}))
     idea = make_idea(db)
