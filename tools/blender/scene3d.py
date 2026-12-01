@@ -120,6 +120,8 @@ def prim(kind, mat, loc=(0, 0, 0), scale=(1, 1, 1), rot=(0, 0, 0), parent=None, 
         md = o.modifiers.new("b", "BEVEL")
         md.width, md.segments = kw["bevel"], 5
     o.parent, o.location, o.scale, o.rotation_euler = parent, loc, scale, rot
+    if kw.get("name"):
+        o.name = kw["name"]
     return o
 
 
@@ -209,11 +211,11 @@ def build_icon(name, P, parent):
     if name == "planet":
         prim("sphere", ma, scale=(0.85,) * 3, parent=parent)
         prim("sphere", mb, loc=(-0.3, -0.75, 0.35), scale=(0.2, 0.1, 0.16), parent=parent)
-        prim("torus", mb, scale=(1.6, 1.6, 0.6), rot=(math.radians(16), math.radians(-18), 0), parent=parent, minor=0.09)
+        prim("torus", mb, scale=(1.45, 1.45, 0.55), rot=(math.radians(16), math.radians(-18), 0), parent=parent, minor=0.09)
         moon = prim("sphere", mt, scale=(0.2,) * 3, parent=parent)
 
         def anim(t):
-            moon.location = (1.7 * math.cos(t * 1.6), 0.9 * math.sin(t * 1.6), 0.35 * math.sin(t * 1.6))
+            moon.location = (1.5 * math.cos(t * 1.6), 0.9 * math.sin(t * 1.6), 0.35 * math.sin(t * 1.6))
     elif name == "star":
         pts = [((1.0 if i % 2 == 0 else 0.45) * math.cos(math.radians(90 + i * 36)),
                 (1.0 if i % 2 == 0 else 0.45) * math.sin(math.radians(90 + i * 36))) for i in range(10)]
@@ -300,22 +302,22 @@ class Dot:
         self.hop = empty("dot_hop", self.root)
         self.body = empty("dot_body", self.hop)
         b = self.body
-        prim("sphere", body, scale=(1, 1, 1), parent=b)
+        prim("sphere", body, scale=(1, 1, 1), parent=b, name="dot_shell")
         prim("sphere", material(mix(P["mascot"], (1, 1, 1), 0.45), 0.3, 0.3), loc=(-0.4, -0.78, 0.55), scale=(0.2, 0.08, 0.12), rot=(0, math.radians(-30), 0), parent=b)
-        self.eyes = [prim("sphere", white, loc=(x, -0.88, 0.22), scale=(0.21, 0.12, 0.27), parent=b) for x in (-0.36, 0.36)]
-        self.pupils = [prim("sphere", dark, loc=(x, -0.97, 0.22), scale=(0.1, 0.06, 0.14), parent=b) for x in (-0.36, 0.36)]
+        self.eyes = [prim("sphere", white, loc=(x, -0.88, 0.22), scale=(0.21, 0.12, 0.27), parent=b, name=f"dot_eye_{n}") for x, n in ((-0.36, "L"), (0.36, "R"))]
+        self.pupils = [prim("sphere", dark, loc=(x, -0.97, 0.22), scale=(0.1, 0.06, 0.14), parent=b, name=f"dot_pupil_{n}") for x, n in ((-0.36, "L"), (0.36, "R"))]
         for x in (-0.33, 0.39):
             prim("sphere", white, loc=(x, -1.02, 0.3), scale=(0.035, 0.03, 0.035), parent=b)
         for x in (-0.62, 0.62):
             prim("sphere", pink, loc=(x, -0.74, -0.12), scale=(0.14, 0.05, 0.09), parent=b)
-        self.mouth = prim("sphere", mouthm, loc=(0, -0.94, -0.3), scale=(0.2, 0.06, 0.04), parent=b)
+        self.mouth = prim("sphere", mouthm, loc=(0, -0.94, -0.3), scale=(0.2, 0.06, 0.04), parent=b, name="dot_mouth")
         self.arms = []
         for s in (-1, 1):
-            piv = empty("arm", b, (s * 0.95, 0, 0.05))
+            piv = empty("dot_arm_L" if s < 0 else "dot_arm_R", b, (s * 0.95, 0, 0.05))
             prim("sphere", body, loc=(s * 0.1, 0, -0.34), scale=(0.16, 0.16, 0.4), parent=piv)
             self.arms.append(piv)
         prim("cylinder", dark, loc=(0, 0, 1.12), scale=(0.035, 0.035, 0.16), parent=b)
-        self.ant = empty("ant", b, (0, 0, 1.28))
+        self.ant = empty("dot_antenna", b, (0, 0, 1.28))
         prim("sphere", material(P["accent"], 2.5, 0.3), loc=(0, 0, 0.12), scale=(0.13, 0.13, 0.13), parent=self.ant)
 
     def speaking(self, t):
@@ -334,7 +336,7 @@ class Dot:
         sxy = 1 / math.sqrt(sz)
         self.hop.location.z = 0.6 * air
         self.body.scale = (sxy, sxy, sz)
-        self.body.location.z = 1 - sz  # keeps the feet on the floor while squashing
+        self.body.location.z = sz - 1  # keeps the feet on the floor while squashing
         self.body.rotation_euler = (0, 0.06 * math.sin(t * 2.0), 0)
         blink = 0.1 if (t % 3.1) < 0.12 else 1.0
         for e in self.eyes:
@@ -367,7 +369,7 @@ def build_scene(i, spec, P, dyn_out):
         phase = i * 1.7
 
         def dyn(t, local):
-            inner.rotation_euler = (0, 0, 0.55 * math.sin(t * 0.9 + phase))
+            inner.rotation_euler = (0, 0, 0.35 * math.sin(t * 0.9 + phase))
             holder.location.z = loc[2] + 0.12 * math.sin(t * 2.1 + phase)
             fn(t)
         dyn_out.append(dyn)
@@ -385,26 +387,26 @@ def build_scene(i, spec, P, dyn_out):
         dyn_out.append(dyn_num)
         if emph:
             body, size = wrap_fit(emph, sizes=(1.1, 0.95, 0.82, 0.7), max_lines=2)
-            text(body, size, mt, root, (0, 0, -0.5))
+            text(body, size, mt, root, (0, 0, -0.3))
     elif tpl == "mascot":
-        w, h = 7.0, 3.4
+        w, h = 6.6, 3.4
         bub = material((0.97, 0.97, 1.0), 0.5, 0.5)
-        prism(rounded_rect(w, h, 0.9), 0.25, bub, root, (0.4, 0.3, 2.3))
+        prism(rounded_rect(w, h, 0.9), 0.25, bub, root, (0.2, 0.3, 2.3))
         prism([(-0.5, 0.2), (0.5, 0.2), (-0.2, -0.9)], 0.25, bub, root, (-1.7, 0.3, 0.45))
         if emph:
             body, size = wrap_fit(emph, max_w=5.6, sizes=(1.2, 1.0, 0.85, 0.7), max_lines=3)
-            text(body, size, dark, root, (0.4, -0.2, 2.3), extrude=0.05)
-        icon((2.9, 0, -1.6), 0.55)
+            text(body, size, dark, root, (0.2, -0.2, 2.3), extrude=0.05)
+        icon((2.6, 0, -1.6), 0.5)
     elif tpl == "title":
-        icon((0, 0, 3.7), 1.45)
+        icon((0, 0, 4.4), 1.1)
         if emph:
             body, size = wrap_fit(emph.upper())
-            text(body, size, mt, root, (0, 0, -0.5), extrude=0.12)
+            text(body, size, mt, root, (0, 0, 1.0), extrude=0.12)
     else:  # icon
-        icon((0, 0, 2.9), 2.0)
+        icon((0, 0, 3.1), 1.6)
         if emph:
-            body, size = wrap_fit(emph, sizes=(1.3, 1.1, 0.95, 0.82, 0.7), max_lines=2)
-            text(body, size, ma, root, (0, 0, -1.0))
+            body, size = wrap_fit(emph, sizes=(1.2, 1.0, 0.9, 0.8, 0.7), max_lines=2)
+            text(body, size, ma, root, (0, 0, -0.2))
     return root
 
 
@@ -475,12 +477,16 @@ def build_particles(P, n=22):
 # ------------------------------------------------------------------- main
 def parse_args():
     argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
-    a = {"job": None, "output": None, "engine": "EEVEE", "samples": 16, "frames": None, "still": None, "png": None, "scale": 100}
+    a = {"job": None, "output": None, "engine": "EEVEE", "samples": 16, "frames": None, "still": None, "png": None, "scale": 100, "verify": False, "report": None, "preview_dir": None}
     it = iter(argv)
     for k in it:
         key = k.lstrip("-")
-        if key in ("job", "output", "engine", "png"):
+        if key == "verify":
+            a["verify"] = True
+        elif key in ("job", "output", "engine", "png", "report"):
             a[key] = next(it)
+        elif key == "preview-dir":
+            a["preview_dir"] = next(it)
         elif key in ("samples", "frames", "still", "scale"):
             a[key] = int(next(it))
     return a
@@ -595,7 +601,8 @@ def main():
             o.location = (x0 + 0.4 * math.sin(t * 0.6 + ph), y0, FLOOR_Z + ((ph + v * t) % 11))
 
     def on_frame(scene, *_):
-        update(scene.frame_current / fps)
+        if not state.get("freeze"):
+            update(scene.frame_current / fps)
 
     bpy.app.handlers.frame_change_pre.append(on_frame)
 
@@ -620,6 +627,103 @@ def main():
         SC.view_settings.view_transform = "Standard"
     except TypeError:
         pass
+
+
+    def preflight():
+        """Check the scene before the long render: timeline report, four preview stills, and automatic
+        checks for objects floating, sinking, overlapping, leaving the frame or facing the wrong way."""
+        from bpy_extras.object_utils import world_to_camera_view
+        from mathutils import Vector
+        issues = []
+
+        def corners(o):
+            oe = o.evaluated_get(bpy.context.evaluated_depsgraph_get())
+            return [oe.matrix_world @ Vector(c) for c in oe.bound_box]
+
+        def rect(objs):
+            pts = [world_to_camera_view(SC, cam_o, c) for o in objs for c in corners(o)]
+            return (min(p.x for p in pts), min(p.y for p in pts), max(p.x for p in pts), max(p.y for p in pts)) if pts else None
+
+        def at(t):
+            SC.frame_set(int(round(t * fps)))
+            bpy.context.view_layer.update()
+
+        dot_meshes = [o for o in dot.root.children_recursive if o.type == "MESH"]
+        for i, sp in enumerate(scenes):
+            span = sp["end_s"] - sp["start_s"]
+            content = [o for o in built[i]["kids"] if o.type in ("MESH", "FONT")]
+            for t in (sp["start_s"] + 0.7, sp["start_s"] + span / 2, sp["end_s"] - 0.4):
+                if not sp["start_s"] + 0.6 <= t < sp["end_s"] - 0.3:
+                    continue
+                at(t)
+                tag = f"scene {i + 1} ({sp.get('template')}/{sp.get('icon')}) at {t:.1f}s"
+                r = rect(content)
+                if r and (r[0] < 0.02 or r[2] > 0.98 or r[3] > 0.99):
+                    issues.append(f"{tag}: content leaves the frame (x {r[0]:.2f}-{r[2]:.2f}, top {r[3]:.2f})")
+                if r and r[1] < 0.24:
+                    issues.append(f"{tag}: content reaches the caption area (bottom {r[1]:.2f} < 0.24)")
+                low = min(c.z for o in content + dot_meshes for c in corners(o))
+                if low < FLOOR_Z - 0.05:
+                    issues.append(f"{tag}: something sinks {FLOOR_Z - low:.2f} below the floor")
+                for o in content:
+                    if o.type == "FONT":
+                        m = o.matrix_world.to_3x3()
+                        face, up = (m @ Vector((0, 0, 1))).normalized(), (m @ Vector((0, 1, 0))).normalized()
+                        to_cam = (cam_o.matrix_world.translation - o.matrix_world.translation).normalized()
+                        if face.dot(to_cam) < 0.85 or up.z < 0.9:
+                            issues.append(f"{tag}: text '{o.data.body[:12]}' is turned the wrong way")
+                if sp.get("template") != "mascot":
+                    dr = rect(dot_meshes)
+                    for o in content:
+                        orr = rect([o])
+                        if dr and orr and dr[0] < orr[2] and orr[0] < dr[2] and dr[1] < orr[3] and orr[1] < dr[3]:
+                            issues.append(f"{tag}: the mascot overlaps '{o.name}'")
+                            break
+            tg = round((sp["start_s"] + span / 2) / 0.72) * 0.72  # a moment when the mascot is landing
+            if sp["start_s"] + 0.6 <= tg < sp["end_s"] - 0.3:
+                at(tg)
+                foot = min(c.z for o in dot_meshes for c in corners(o))
+                if abs(foot - FLOOR_Z) > 0.12:
+                    issues.append(f"scene {i + 1}: the mascot's feet are {foot - FLOOR_Z:+.2f} from the floor at {tg:.1f}s")
+
+        # four preview stills: front, three-quarter, side and the real camera
+        previews = []
+        if args["preview_dir"]:
+            os.makedirs(args["preview_dir"], exist_ok=True)
+            pick = next((k for k, sp in enumerate(scenes) if sp.get("template") == "mascot"), 0)
+            t = scenes[pick]["start_s"] + min(1.0, (scenes[pick]["end_s"] - scenes[pick]["start_s"]) / 2)
+            at(t)
+            state["freeze"] = True  # keep the camera where this check puts it
+            base, centre = cam_o.location.copy(), tgt.location.copy()
+            off, r0 = base - centre, SC.render.resolution_percentage
+            SC.render.resolution_percentage = 30
+            SC.render.image_settings.file_format = "PNG"
+            for name, az in (("camera", None), ("front", 0), ("three_quarter", 45), ("side", 90)):
+                if az is not None:
+                    d = Vector((0, off.y, off.z)).length
+                    cam_o.location = centre + Vector((d * math.sin(math.radians(az)) * 0.98, -d * math.cos(math.radians(az)), off.z * 0.4))
+                SC.render.filepath = os.path.join(args["preview_dir"], f"preview_{name}.png")
+                bpy.ops.render.render(write_still=True)
+                previews.append(SC.render.filepath)
+            cam_o.location = base
+            state["freeze"] = False
+            SC.render.resolution_percentage = r0
+        timeline = [{"scene": i + 1, "frames": [int(round(sp["start_s"] * fps)), int(round(sp["end_s"] * fps)) - 1],
+                     "template": sp.get("template"), "camera": sp.get("camera"), "transition": sp.get("transition"),
+                     "interpolation": {"scene_in": "BACK overshoot (pop) / EASE_OUT (fade, slide_up) / none (cut)", "scene_out": "SMOOTHSTEP 0.25 s",
+                                       "camera": "SMOOTHSTEP orbit +-8 degrees, constant look-at target"}} for i, sp in enumerate(scenes)]
+        report = {"ok": not issues, "issues": issues, "fps": fps, "frames": nframes, "duration_s": nframes / fps,
+                  "objects": sorted({o.name for o in bpy.data.objects if o.name.startswith(("scene", "dot")) and o.type == "EMPTY"}),
+                  "timeline": timeline, "previews": previews}
+        if args["report"]:
+            json.dump(report, open(args["report"], "w"), indent=1)
+        return report
+
+    if args["verify"]:
+        rep = preflight()
+        print("PREFLIGHT", "OK" if rep["ok"] else "FAILED: " + "; ".join(rep["issues"][:6]))
+        if not rep["ok"]:
+            raise SystemExit(3)
 
     if args["still"] is not None:
         SC.frame_set(args["still"])
