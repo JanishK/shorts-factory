@@ -7,6 +7,7 @@ import logging
 import os
 import signal
 import socket
+import threading
 import time
 
 from sqlalchemy.dialects.postgresql import insert
@@ -59,8 +60,25 @@ def main() -> None:
                 if ex is None:
                     time.sleep(cfg.worker_poll_seconds)
                     continue
+                # Keep beating while a long stage runs (scripts and renders take
+                # minutes), so the dashboard doesn't show the worker as gone.
+                done = threading.Event()
+
+                def beat(eid=ex.id):
+                    while not done.wait(10):
+                        try:
+                            heartbeat(worker_id, eid)
+                        except Exception:
+                            log.warning("heartbeat failed", exc_info=True)
+
                 heartbeat(worker_id, ex.id)
-                engine.execute(db, ex)
+                t = threading.Thread(target=beat, daemon=True)
+                t.start()
+                try:
+                    engine.execute(db, ex)
+                finally:
+                    done.set()
+                    t.join()
         except Exception:  # keep the worker alive; the failure is logged
             log.exception("worker loop error")
             time.sleep(cfg.worker_poll_seconds)
