@@ -37,6 +37,9 @@
 .skeleton { position: relative; overflow: hidden; @apply rounded-lg bg-ink-800; }
 .skeleton::after { content: ""; position: absolute; inset: 0; transform: translateX(-100%); background: linear-gradient(90deg, transparent, rgb(var(--fg) / .06), transparent); animation: shimmer 1.4s infinite; }
 
+.no-scrollbar { scrollbar-width: none; -ms-overflow-style: none; }
+.no-scrollbar::-webkit-scrollbar { display: none; }
+
 .glass { background: rgb(var(--surface) / .72); backdrop-filter: saturate(180%) blur(20px); -webkit-backdrop-filter: saturate(180%) blur(20px); }
 
 /* Agent node states: colour comes from --c (set per status); each status has its own motion. */
