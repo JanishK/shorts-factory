@@ -268,11 +268,19 @@ def check_once():
 
 
 def install():
-    cmd = f'"{sys.executable.replace("python.exe", "pythonw.exe")}" "{Path(__file__).resolve()}"'
-    code, out = run("schtasks", "/Create", "/F", "/SC", "ONLOGON", "/RL", "LIMITED",
-                    "/TN", "ShortsFactoryWatchdog", "/TR", cmd)
-    print(out)
-    return code
+    """Start at logon via the user's Startup folder (no admin rights needed)."""
+    exe = Path(sys.executable)
+    pyw = exe.with_name("pythonw.exe")
+    exe = pyw if pyw.exists() else exe
+    startup = Path(os.environ["APPDATA"]) / "Microsoft" / "Windows" / "Start Menu" / "Programs" / "Startup"
+    launcher = startup / "ShortsFactoryWatchdog.cmd"
+    launcher.write_text(f'@echo off\r\ncd /d "{REPO}"\r\nstart "" "{exe}" "{Path(__file__).resolve()}"\r\n',
+                        encoding="utf-8")
+    print(f"Installed: the watchdog will start every time you log in ({launcher}).")
+    if not any(a == "--no-start" for a in sys.argv):
+        subprocess.Popen(["cmd", "/c", str(launcher)], creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        print("Started it now as well. Status: ops\\status.md")
+    return 0
 
 
 def main():
