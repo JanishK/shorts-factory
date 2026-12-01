@@ -1,17 +1,21 @@
 """Dashboard login and the YouTube OAuth connection."""
 from __future__ import annotations
 
+import re
 import secrets
 import time
+from datetime import UTC, datetime
 
 from fastapi import APIRouter, HTTPException, Request, Response
 from fastapi.responses import RedirectResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app import audit, security, youtube
 from app.api.deps import ACTOR, DB
 from app.config import get_settings
+from app.models import Channel, PublishingRecord, Video
 from app.orchestrator.base import AgentError
 
 router = APIRouter(tags=["auth"])
@@ -66,16 +70,32 @@ def logout(response: Response):
 
 
 # ------------------------------ YouTube ------------------------------------ #
+def _channel_row(db: Session, c: Channel) -> dict:
+    now = datetime.now(UTC)
+    waiting = db.scalar(select(func.count()).select_from(Video).where(Video.channel_id == c.id,
+                                                                     Video.scheduled_for > now)) or 0
+    total = db.scalar(select(func.count()).select_from(PublishingRecord).where(
+        PublishingRecord.channel_id == c.id, PublishingRecord.status == "uploaded")) or 0
+    return {"id": c.id, "name": c.name, "external_channel_id": c.external_channel_id, "niche": c.niche,
+            "enabled": c.enabled, "daily_upload_cap": c.daily_upload_cap, "publish_times": c.publish_times,
+            "connected": bool(c.oauth_token_encrypted),
+            "connected_at": c.oauth_connected_at.isoformat() if c.oauth_connected_at else None,
+            "scheduled_videos": waiting, "uploaded_videos": total}
+
+
 def _youtube_state(db: Session) -> dict:
     cfg = get_settings()
-    ch = youtube.connected_channel(db)
+    chans = youtube.connected_channels(db)
+    ch = chans[0] if chans else None
     return {"configured": bool(cfg.google_oauth_client_id and cfg.google_oauth_client_secret and cfg.secret_key),
             "missing": [n for n, v in (("GOOGLE_OAUTH_CLIENT_ID", cfg.google_oauth_client_id),
                                        ("GOOGLE_OAUTH_CLIENT_SECRET", cfg.google_oauth_client_secret),
                                        ("SECRET_KEY", cfg.secret_key)) if not v],
+            "channels": [_channel_row(db, c) for c in chans],
             "connected": ch is not None, "channel_name": ch.name if ch else None,
             "connected_at": ch.oauth_connected_at.isoformat() if ch and ch.oauth_connected_at else None,
             "quota_used_today": youtube.quota_used_today(db), "quota_limit": youtube.DAILY_QUOTA,
+            "uploads_left_today": max(0, youtube.DAILY_QUOTA - youtube.quota_used_today(db)) // youtube.COST["videos.insert"],
             "redirect_uri": cfg.google_oauth_redirect_uri}
 
 
@@ -110,8 +130,44 @@ def youtube_callback(db: DB, code: str | None = None, state: str | None = None, 
 
 
 @router.post("/integrations/youtube/disconnect")
-def youtube_disconnect(db: DB):
-    youtube.disconnect(db)
-    audit.record(db, ACTOR, "youtube.disconnected", "channel", None)
+def youtube_disconnect(db: DB, channel_id: int | None = None):
+    """Disconnect one channel. Without channel_id the first connected channel is disconnected."""
+    ch = youtube.connected_channel(db, channel_id)
+    youtube.disconnect(db, channel_id)
+    audit.record(db, ACTOR, "youtube.disconnected", "channel", ch.id if ch else None)
     db.commit()
     return _youtube_state(db)
+
+
+class ChannelPatch(BaseModel):
+    niche: str | None = Field(default=None, max_length=200)
+    enabled: bool | None = None
+    daily_upload_cap: int | None = Field(default=None, ge=0, le=100)
+    publish_times: list[str] | None = None
+    clear_cap: bool = False      # set daily_upload_cap back to "no cap"
+    clear_times: bool = False    # use the global publish slots again
+
+
+@router.patch("/channels/{channel_id}")
+def patch_channel(channel_id: int, body: ChannelPatch, db: DB):
+    ch = db.get(Channel, channel_id)
+    if ch is None:
+        raise HTTPException(404, "Channel not found")
+    if body.niche is not None:
+        ch.niche = body.niche or None
+    if body.enabled is not None:
+        ch.enabled = body.enabled
+    if body.clear_cap:
+        ch.daily_upload_cap = None
+    elif body.daily_upload_cap is not None:
+        ch.daily_upload_cap = body.daily_upload_cap
+    if body.clear_times:
+        ch.publish_times = None
+    elif body.publish_times is not None:
+        for t in body.publish_times:
+            if not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", t):
+                raise HTTPException(422, "publish_times: use HH:MM values")
+        ch.publish_times = sorted(set(body.publish_times))
+    audit.record(db, ACTOR, "channel.updated", "channel", ch.id, **body.model_dump(exclude_none=True))
+    db.commit()
+    return _channel_row(db, ch)

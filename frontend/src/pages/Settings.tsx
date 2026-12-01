@@ -6,7 +6,9 @@ import { Badge, Card, ErrorBox, Loading, PageHeader } from "../components/ui";
 type Val = string | number | boolean | string[];
 interface Spec { key: string; default: Val; type: string; description: string; choices: string[] | null; min: number | null; max: number | null }
 interface SettingsResp { values: Record<string, Val>; schema: Spec[] }
-interface YouTubeState { configured: boolean; missing: string[]; connected: boolean; channel_name: string | null; connected_at: string | null; quota_used_today: number; quota_limit: number; redirect_uri: string }
+interface ChannelRow { id: number; name: string; niche: string | null; enabled: boolean; daily_upload_cap: number | null; scheduled_videos: number; uploaded_videos: number }
+interface BatchResult { approved: { video_id: number; channel: string }[]; skipped: unknown[]; note: string }
+interface YouTubeState { channels: ChannelRow[]; uploads_left_today: number; configured: boolean; missing: string[]; connected: boolean; channel_name: string | null; connected_at: string | null; quota_used_today: number; quota_limit: number; redirect_uri: string }
 interface Me { auth_enabled: boolean; logged_in: boolean; secret_key_set: boolean }
 interface Budget { spent_today_usd: number; spent_month_usd: number; daily_cap_usd: number; monthly_cap_usd: number }
 
@@ -156,13 +158,33 @@ function YouTubeCard() {
       setErr(e instanceof Error ? e.message : String(e));
     }
   };
-  const disconnect = async () => {
-    await post("/integrations/youtube/disconnect");
+  const [batchMsg, setBatchMsg] = useState<string | null>(null);
+  const remove = async (id: number) => {
+    await post(`/integrations/youtube/disconnect?channel_id=${id}`);
     yt.reload();
+  };
+  const update = async (id: number, body: Record<string, unknown>) => {
+    setErr(null);
+    try {
+      await patch(`/channels/${id}`, body);
+      yt.reload();
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e));
+    }
+  };
+  const publishAll = async () => {
+    setErr(null);
+    try {
+      const r = await post<BatchResult>("/videos/publish-batch", {});
+      setBatchMsg(r.note);
+      yt.reload();
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e));
+    }
   };
   const d = yt.data;
   return (
-    <Card title="YouTube channel" right={d ? <Badge>{d.connected ? "ready" : d.configured ? "not_connected" : "not_configured"}</Badge> : undefined}>
+    <Card title="YouTube channels" right={d ? <Badge>{d.connected ? "ready" : d.configured ? "not_connected" : "not_configured"}</Badge> : undefined}>
       {result === "connected" && <p className="mb-3 text-sm text-emerald-300">YouTube connected.</p>}
       {result === "error" && <p className="mb-3 text-sm text-red-300">Connecting failed: {params.get("reason")}</p>}
       {d && !d.configured && (
@@ -176,13 +198,33 @@ function YouTubeCard() {
       )}
       {d && d.connected && (
         <div className="space-y-3 text-sm">
-          <p className="text-zinc-200">Connected to <b>{d.channel_name}</b></p>
+          <ul className="divide-y divide-ink-700">
+            {d.channels.map((c) => (
+              <li key={c.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-2">
+                <span className="min-w-[8rem] flex-1 text-zinc-200"><b>{c.name}</b><span className="ml-2 text-xs text-zinc-500">{c.uploaded_videos} uploaded, {c.scheduled_videos} scheduled</span></span>
+                <label className="flex items-center gap-1 text-xs text-zinc-400">
+                  <input type="checkbox" checked={c.enabled} onChange={(e) => update(c.id, { enabled: e.target.checked })} /> posting
+                </label>
+                <label className="flex items-center gap-1 text-xs text-zinc-400">
+                  max / day
+                  <input className="w-14 rounded bg-ink-800 px-1 py-0.5 text-zinc-200" type="number" min={0} max={100} placeholder="any"
+                    defaultValue={c.daily_upload_cap ?? ""}
+                    onBlur={(e) => e.target.value === "" ? update(c.id, { clear_cap: true }) : update(c.id, { daily_upload_cap: Number(e.target.value) })} />
+                </label>
+                <button className="btn-danger" onClick={() => remove(c.id)}>Disconnect</button>
+              </li>
+            ))}
+          </ul>
+          <div className="flex flex-wrap gap-2">
+            <button className="btn-primary" onClick={connect}>Add another channel</button>
+            <button className="btn-primary" onClick={publishAll}>Approve and publish all waiting</button>
+          </div>
+          {batchMsg && <p className="text-xs text-emerald-300">{batchMsg}</p>}
           <div>
-            <div className="flex justify-between text-xs text-zinc-500"><span>API quota used today</span><span>{d.quota_used_today.toLocaleString()} / {d.quota_limit.toLocaleString()} units (an upload uses 1,600)</span></div>
+            <div className="flex justify-between text-xs text-zinc-500"><span>API quota used today (shared by all channels)</span><span>{d.quota_used_today.toLocaleString()} / {d.quota_limit.toLocaleString()} units, {d.uploads_left_today} upload(s) left today</span></div>
             <div className="mt-1 h-1.5 rounded-full bg-ink-700"><div className="h-1.5 rounded-full bg-accent-blue" style={{ width: `${Math.min(100, (100 * d.quota_used_today) / d.quota_limit)}%` }} /></div>
           </div>
-          <p className="text-xs text-zinc-500">Until your Google Cloud project passes YouTube's API audit, uploads stay private. Make them public in YouTube Studio.</p>
-          <button className="btn-danger" onClick={disconnect}>Disconnect</button>
+          <p className="text-xs text-zinc-500">An upload costs 1,600 of Google's 10,000 daily units, so about 6 uploads a day fit across all channels together. Each video goes to one channel only. Pick the account's channel on Google's sign-in screen when adding another.</p>
         </div>
       )}
       {err && <p className="mt-2 text-sm text-red-300">{err}</p>}

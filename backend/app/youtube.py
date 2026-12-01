@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 
 from app import security
 from app.config import get_settings
-from app.models import ApiUsage, Channel, User, VideoAnalytics
+from app.models import ApiUsage, Channel, PublishingRecord, User, VideoAnalytics
 from app.orchestrator.base import BudgetExceeded, PermanentError, TransientError
 
 AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
@@ -65,7 +65,7 @@ def spend_quota(db: Session, operation: str) -> None:
 def auth_url(state: str) -> str:
     cfg = get_settings()
     q = {"client_id": cfg.google_oauth_client_id, "redirect_uri": cfg.google_oauth_redirect_uri, "response_type": "code",
-         "scope": " ".join(SCOPES), "access_type": "offline", "prompt": "consent", "include_granted_scopes": "true",
+         "scope": " ".join(SCOPES), "access_type": "offline", "prompt": "consent select_account", "include_granted_scopes": "true",
          "state": state}
     return f"{AUTH_URL}?{urllib.parse.urlencode(q)}"
 
@@ -98,7 +98,13 @@ def connect(db: Session, code: str) -> Channel:
     if not items:
         raise PermanentError("This Google account has no YouTube channel")
     spend_quota(db, "channels.list")
-    ch = db.scalar(select(Channel).where(Channel.platform == "youtube").order_by(Channel.id).limit(1))
+    # Reconnecting a channel we already know updates it; a new channel is added next to the others.
+    # A placeholder row that was never connected (the seeded one) is used for the first channel.
+    ext = items[0]["id"]
+    ch = db.scalar(select(Channel).where(Channel.platform == "youtube", Channel.external_channel_id == ext))
+    if ch is None:
+        ch = db.scalar(select(Channel).where(Channel.platform == "youtube", Channel.external_channel_id.is_(None),
+                                             Channel.oauth_token_encrypted.is_(None)).order_by(Channel.id).limit(1))
     if ch is None:
         user = db.scalar(select(User).order_by(User.id).limit(1))
         ch = Channel(user_id=user.id, name=items[0]["snippet"]["title"], platform="youtube")
@@ -110,14 +116,24 @@ def connect(db: Session, code: str) -> Channel:
     return ch
 
 
-def connected_channel(db: Session) -> Channel | None:
-    return db.scalar(select(Channel).where(Channel.platform == "youtube", Channel.oauth_token_encrypted.is_not(None))
-                     .order_by(Channel.id).limit(1))
+def connected_channels(db: Session, *, only_enabled: bool = False) -> list[Channel]:
+    q = select(Channel).where(Channel.platform == "youtube", Channel.oauth_token_encrypted.is_not(None))
+    if only_enabled:
+        q = q.where(Channel.enabled.is_(True))
+    return list(db.scalars(q.order_by(Channel.id)))
 
 
-def access_token(db: Session) -> tuple[Channel, str]:
-    ch = connected_channel(db)
-    if ch is None:
+def connected_channel(db: Session, channel_id: int | None = None) -> Channel | None:
+    """The given connected channel, or the first connected one."""
+    chans = connected_channels(db)
+    if channel_id is not None:
+        return next((c for c in chans if c.id == channel_id), None)
+    return chans[0] if chans else None
+
+
+def access_token(db: Session, channel: Channel | None = None) -> tuple[Channel, str]:
+    ch = channel or connected_channel(db)
+    if ch is None or not ch.oauth_token_encrypted:
         raise PermanentError("YouTube is not connected. Connect it in Settings.")
     tok = security.decrypt(ch.oauth_token_encrypted)
     if tok["expires_at"] <= time.time():
@@ -128,8 +144,9 @@ def access_token(db: Session) -> tuple[Channel, str]:
     return ch, tok["access_token"]
 
 
-def disconnect(db: Session) -> None:
-    ch = connected_channel(db)
+def disconnect(db: Session, channel_id: int | None = None) -> None:
+    """Disconnect one channel (or the first one when no id is given)."""
+    ch = connected_channel(db, channel_id)
     if ch is None:
         return
     try:
@@ -140,8 +157,14 @@ def disconnect(db: Session) -> None:
         pass
     ch.oauth_token_encrypted, ch.oauth_connected_at = None, None
     # YouTube API Services policy: data obtained through the API must be deleted when
-    # the user revokes access. Analytics rows are the only YouTube API data we keep.
-    db.execute(delete(VideoAnalytics))
+    # the user revokes access. Analytics rows are the only YouTube API data we keep;
+    # only this channel's rows go.
+    db.flush()
+    if connected_channels(db):
+        vids = select(PublishingRecord.video_id).where(PublishingRecord.channel_id == ch.id)
+        db.execute(delete(VideoAnalytics).where(VideoAnalytics.video_id.in_(vids)))
+    else:  # last channel gone: nothing left that this data could belong to
+        db.execute(delete(VideoAnalytics))
     db.flush()
 
 
@@ -161,9 +184,9 @@ def _raise_for(r: httpx.Response, what: str) -> None:
 
 
 def upload(db: Session, path: str, *, title: str, description: str, tags: list[str], privacy: str,
-           publish_at: datetime | None, synthetic: bool) -> str:
-    """Resumable upload. Returns the YouTube video id."""
-    _, token = access_token(db)
+           publish_at: datetime | None, synthetic: bool, channel: Channel | None = None) -> str:
+    """Resumable upload to the given channel (default: the first connected one). Returns the YouTube video id."""
+    _, token = access_token(db, channel)
     size = Path(path).stat().st_size
     status = {"privacyStatus": "private" if publish_at else privacy, "selfDeclaredMadeForKids": False,
               "containsSyntheticMedia": synthetic}
@@ -219,9 +242,9 @@ def _next_byte(r: httpx.Response, default: int) -> int:
 ANALYTICS_URL = "https://youtubeanalytics.googleapis.com/v2/reports"
 
 
-def analytics_report(db: Session, **params) -> list[dict]:
-    """One YouTube Analytics API query for the connected channel; rows as dicts."""
-    _, token = access_token(db)
+def analytics_report(db: Session, channel: Channel | None = None, **params) -> list[dict]:
+    """One YouTube Analytics API query for a connected channel; rows as dicts."""
+    _, token = access_token(db, channel)
     with _client() as c:
         r = c.get(ANALYTICS_URL, params={"ids": "channel==MINE", **params}, headers={"Authorization": f"Bearer {token}"})
     _raise_for(r, "analytics")

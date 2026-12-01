@@ -61,6 +61,10 @@ class Channel(Base):
     # OAuth tokens are stored encrypted (Phase 4). Never returned by the API.
     oauth_token_encrypted: Mapped[str | None] = mapped_column(Text)
     oauth_connected_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Multi-channel: pause a channel, cap its uploads per day, give it its own publish slots.
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
+    daily_upload_cap: Mapped[int | None] = mapped_column(Integer)  # None = as many as it has slots
+    publish_times: Mapped[list | None] = mapped_column(JSONB)  # None = the global publishing_times setting
     created_at: Mapped[datetime] = _now_col()
 
 
@@ -327,6 +331,8 @@ class Video(Base):
     scheduled_for: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     decision_note: Mapped[str | None] = mapped_column(Text)  # why it was approved or rejected (automatic decisions)
+    # Channel this video is published to; chosen when it is published if left empty. One video, one channel.
+    channel_id: Mapped[int | None] = mapped_column(ForeignKey("channels.id", ondelete="SET NULL"), index=True)
     created_at: Mapped[datetime] = _now_col()
 
     idea: Mapped[VideoIdea] = relationship()
