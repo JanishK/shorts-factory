@@ -205,7 +205,7 @@ def test_resumable_upload_in_chunks_with_one_server_error(db, tmp_path, cfg, mon
 
 
 def test_quota_cap_blocks_upload(db, cfg):
-    db.add(ApiUsage(day=datetime.now(UTC).date(), service="youtube", operation="videos.insert", units=9000))
+    db.add(ApiUsage(day=youtube.quota_day(), service="youtube", operation="videos.insert", units=9000))
     db.flush()
     with pytest.raises(BudgetExceeded, match="quota"):
         youtube.spend_quota(db, "videos.insert")
