@@ -25,3 +25,8 @@
   .td, .th { padding-left: 0.75rem; padding-right: 0.75rem; }
   pre { white-space: pre-wrap; word-break: break-word; }
 }
+
+/* Animated flow along the active pipeline edges. */
+.flow-edge { stroke-dasharray: 6 14; animation: flow 0.9s linear infinite; }
+@keyframes flow { to { stroke-dashoffset: -20; } }
+@media (prefers-reduced-motion: reduce) { .flow-edge { animation: none; } }
