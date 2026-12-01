@@ -30,5 +30,12 @@ class ImprovementAgent(BaseAgent):
                     applied.append(learning.apply_winner(db, exp, "agent:improvement"))
             elif not r["ready"]:
                 ctx.log("info", f"experiment '{r['variable']}': not enough videos yet")
-        settings_service.update(db, {"learned_preferences": prefs}, "agent:improvement")
-        return StageResult(output={"experiments": report, "category_bonus": bonus, "applied": applied})
+        changes = {"learned_preferences": prefs}
+        length = learning.adapt_length(db, s, prefs)
+        if length:
+            changes["video_duration_seconds"] = length["to_s"]
+            ctx.log("info", f"target length {length['from_s']}s -> {length['to_s']}s "
+                            f"(last {length['videos']} videos averaged {length['avg_pct_viewed']}% viewed)")
+        settings_service.update(db, changes, "agent:improvement")
+        return StageResult(output={"experiments": report, "category_bonus": bonus, "applied": applied,
+                                   "length_change": length})

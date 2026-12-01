@@ -158,3 +158,32 @@ def apply_winner(db: Session, exp: Experiment, actor: str) -> dict:
     settings_service.update(db, change, actor)
     exp.result = {**exp.result, "applied": True}
     return change
+
+
+# ---- Target length from retention ----
+LENGTH_MIN_S, LENGTH_MAX_S = 20, 60
+SHORTEN_BELOW, LENGTHEN_ABOVE = 50.0, 80.0  # average % viewed
+
+
+def adapt_length(db: Session, settings: dict, prefs: dict) -> dict | None:
+    """Shorten the target when viewers drop off, lengthen it when they watch to the end.
+
+    Uses only videos made since the last change, and needs `experiment_min_samples`
+    of them, so one change is judged before the next. Returns the change or None.
+    """
+    since = prefs.get("length_changed_after_video_id", 0)
+    recent = sorted((p for p in performance(db) if p[0].id > since), key=lambda p: p[0].id)
+    n = settings["experiment_min_samples"]
+    if len(recent) < n:
+        return None
+    avg = sum(r for _, _, r in recent[-n:]) / n
+    cur = settings["video_duration_seconds"]
+    new = cur
+    if avg < SHORTEN_BELOW:
+        new = max(LENGTH_MIN_S, cur - 10)
+    elif avg > LENGTHEN_ABOVE:
+        new = min(LENGTH_MAX_S, cur + 5)
+    if new == cur:
+        return None
+    prefs["length_changed_after_video_id"] = recent[-1][0].id
+    return {"from_s": cur, "to_s": new, "avg_pct_viewed": round(avg, 1), "videos": n}

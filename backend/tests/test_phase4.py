@@ -310,3 +310,17 @@ def test_publishing_blocks_until_youtube_connected(db, tmp_path, cfg, monkeypatc
     db.refresh(run)
     ex = next(e for e in run.executions if e.stage == "publishing")
     assert ex.status == "not_connected" and "YouTube OAuth" in ex.error
+
+
+def test_target_length_adapts_to_retention(monkeypatch):
+    from types import SimpleNamespace
+    from app import learning
+    s = {"experiment_min_samples": 3, "video_duration_seconds": 60}
+    vids = lambda pct, start=1: [(SimpleNamespace(id=i), None, pct) for i in range(start, start + 3)]
+    monkeypatch.setattr(learning, "performance", lambda db: vids(40))
+    prefs = {}
+    assert learning.adapt_length(None, s, prefs)["to_s"] == 50
+    assert prefs["length_changed_after_video_id"] == 3
+    assert learning.adapt_length(None, s, prefs) is None  # waits for new videos
+    monkeypatch.setattr(learning, "performance", lambda db: vids(90, 4))
+    assert learning.adapt_length(None, {**s, "video_duration_seconds": 50}, prefs)["to_s"] == 55
