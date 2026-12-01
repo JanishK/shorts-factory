@@ -39,7 +39,16 @@
 
 .glass { background: rgb(var(--surface) / .72); backdrop-filter: saturate(180%) blur(20px); -webkit-backdrop-filter: saturate(180%) blur(20px); }
 
+.pulse-ring { color: rgb(var(--accent)); animation: pulse-ring 1.8s ease-out infinite; }
+@keyframes pulse-ring { 0% { box-shadow: 0 0 0 0 currentColor; opacity: .55; } 70% { box-shadow: 0 0 0 14px currentColor; opacity: 0; } 100% { box-shadow: 0 0 0 14px currentColor; opacity: 0; } }
+.pulse-text { animation: pulse-text 1.8s ease-in-out infinite; }
+@keyframes pulse-text { 50% { opacity: .55; } }
+.draw-edge { stroke-dasharray: 1; stroke-dashoffset: 1; animation: draw .7s ease-out forwards; }
+@keyframes draw { to { stroke-dashoffset: 0; } }
+
 @media (prefers-reduced-motion: reduce) {
+  .pulse-ring, .pulse-text { animation: none; }
+  .draw-edge { animation: none; stroke-dashoffset: 0; }
   .flow-edge, .skeleton::after { animation: none; }
   * { transition-duration: .01ms !important; animation-duration: .01ms !important; }
 }
