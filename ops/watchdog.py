@@ -223,6 +223,60 @@ def ensure_render_worker():
                      cwd=REPO, stdout=(OPS / "render_worker.log").open("a"), stderr=subprocess.STDOUT)
 
 
+UPDATE_EVERY_S = 600
+AUTO_PATHS = ("frontend/", "docs/")  # changes under these are safe to apply while production runs
+
+
+def git(*args, timeout=120):
+    return run("git", *args, timeout=timeout)
+
+
+def auto_update_dashboard():
+    """Keep the dashboard current without anyone asking: when main has new frontend/docs changes,
+    fast-forward to them and rebuild only the web container. Engine changes (backend, ops, tools)
+    are never applied here; they wait for a manual update and are listed in status.md."""
+    if time.time() - state.get("last_update_check", 0) < UPDATE_EVERY_S:
+        return
+    state["last_update_check"] = time.time()
+    if not (REPO / ".git").exists():
+        return
+    if git("status", "--porcelain", "--untracked-files=no")[1]:
+        state["update_note"] = "skipped: tracked files have local changes"
+        return
+    code, out = git("fetch", "origin", "main", timeout=60)
+    if code:
+        state["update_note"] = f"could not reach GitHub: {out[-80:]}"
+        return
+    if git("merge-base", "--is-ancestor", "HEAD", "origin/main")[0] != 0:
+        state["update_note"] = "skipped: local commits are not on origin/main"
+        return
+    code, revs = git("rev-list", "--first-parent", "--reverse", "HEAD..origin/main")
+    revs = revs.split()
+    state["update_note"] = ""
+    target, files = None, set()
+    for c in revs:  # take the longest run of commits that only touch the dashboard
+        names = git("diff", "--name-only", f"{c}^1", c)[1].split()
+        if not all(n.startswith(AUTO_PATHS) for n in names):
+            break
+        target, files = c, files | set(names)
+    waiting = len(revs) - (revs.index(target) + 1 if target else 0)
+    if waiting:
+        state["update_note"] = f"{waiting} engine change(s) on main wait for a manual update"
+    if not target:
+        return
+    code, out = git("merge", "--ff-only", target)
+    if code:
+        state["update_note"] = f"could not fast-forward: {out[-80:]}"
+        return
+    log(f"auto-update: pulled {len(files)} dashboard file(s) from main")
+    if any(f.startswith("frontend/") for f in files):
+        code, out = compose("up", "-d", "--build", "web", timeout=1500)
+        if code:
+            alert("rebuilding the dashboard after an update failed: " + out[-150:])
+        else:
+            log("auto-update: dashboard rebuilt")
+
+
 def ensure_healthy():
     code, _ = http("GET", f"{API}/health")
     if code != 200:
@@ -290,6 +344,7 @@ def write_status(healthy):
         count[v["status"]] = count.get(v["status"], 0) + 1
     lines = [f"# Shorts Factory status, {dt.datetime.now():%Y-%m-%d %H:%M}", "",
              f"- Stack: {'healthy' if healthy else 'NOT HEALTHY'}",
+             *([f"- Dashboard auto-update: {state['update_note']}"] if state.get("update_note") else []),
              f"- Videos: {', '.join(f'{k} {n}' for k, n in sorted(count.items())) or 'none'} (target awaiting approval: {TARGET})",
              "", "## Recent runs"]
     lines += [f"- {r['id']} {r['kind']} {r['status']} {r['created_at'][:16]}"
@@ -348,6 +403,7 @@ def check_once():
             ensure_stack()
             healthy = ensure_healthy()
             if healthy:
+                auto_update_dashboard()
                 ensure_ollama_reachable()
                 ensure_render_worker()
                 check_failures()
