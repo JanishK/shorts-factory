@@ -76,3 +76,7 @@ cd ../frontend && npm run build        # type-check + production build
 - Paid API spend capped per day and per month ($0 by default: Tier 1).
 - Credentials only in environment variables; never stored in the database or shown in the UI.
 - Do not expose this to the internet: it has no login yet (Phase 4).
+
+## Running unattended (Windows)
+
+`python ops\watchdog.py --install` once, then log out and back in (or run `python ops\watchdog.py` now). Every 5 minutes it restarts Docker or broken containers, keeps up to 4 videos waiting for your approval (it never approves publishing), and refreshes YouTube stats hourly. It writes a summary to `ops/status.md` and a log to `ops/watchdog.log`. Set `WATCHDOG_TARGET` to change the 4.
