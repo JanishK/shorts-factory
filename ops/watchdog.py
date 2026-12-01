@@ -301,15 +301,23 @@ def runs_active(kind):
 
 def keep_videos_coming():
     _, s = http("GET", f"{API}/settings")
-    if s and s.get("values", {}).get("auto_publish"):
-        log("auto_publish is on; not producing (videos would publish without review)")
+    vals = (s or {}).get("values", {})
+    auto = bool(vals.get("auto_publish"))
+    if auto and not vals.get("auto_review"):
+        log("auto_publish is on but auto_review is off; not producing (videos would publish with no review at all)")
         return
     if runs_active("production"):
         return  # one at a time; the laptop has little RAM
     videos = items(http("GET", f"{API}/videos")[1])
-    waiting = sum(v["status"] == "awaiting_approval" for v in videos)
+    waiting = sum(v["status"] in ("awaiting_approval", "approved") for v in videos)
     if waiting >= TARGET:
         return
+    if auto:  # nobody reviews by hand, so the daily target is the brake (YouTube only takes ~6 uploads a day)
+        today = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%d")
+        made = sum(r["kind"] == "production" and str(r.get("created_at", ""))[:10] == today
+                   for r in items(http("GET", f"{API}/pipeline-runs")[1]))
+        if made >= int(vals.get("daily_video_target") or 0):
+            return
     ideas = [i for i in (http("GET", f"{API}/ideas")[1] or [])
              if i["status"] == "proposed" and not i.get("needs_longer_format")]
     if ideas:
