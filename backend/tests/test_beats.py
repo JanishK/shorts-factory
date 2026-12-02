@@ -44,7 +44,7 @@ def test_director_plan_has_beats_and_jobs_carry_them():
     words = [{"word": "x", "start": 0.2 * i, "end": 0.2 * i + 0.15} for i in range(11)]
     job = render3d.build_job("educational_3d", [{**plan, "start_s": 0, "end_s": 2.3}], words, 2.3)
     assert [b["action"] for b in job["scenes"][0]["beats"]] == ["walk", "money"]
-    assert set(job["scenes"][0]["beats"][0]) == {"action", "number", "start_s", "end_s"}  # no narration text in the job
+    assert set(job["scenes"][0]["beats"][0]) == {"action", "number", "icon", "start_s", "end_s"}  # no narration text in the job
     assert job["scenes"][0]["beats"][1]["number"] == "$5,000"
 
 
@@ -56,3 +56,16 @@ def test_2d_icon_follows_the_beat():
     b = render.draw_scene_frame(scene, "cinematic", 1.5, [])
     assert a.tobytes() != b.tobytes()
     assert render.scene_key(scene, "cinematic", []) != render.scene_key({**scene, "beats": []}, "cinematic", [])
+
+
+def test_beats_follow_the_spoken_words_not_a_scene_summary():
+    spoken = "Stem cells play a huge role in your body. Scientists discovered tiny RNAs that switch genes off. They found it by accident."
+    words = [{"word": w, "start": 0.4 * i, "end": 0.4 * i + 0.3} for i, w in enumerate(spoken.split())]
+    scene = {"start_s": 0, "end_s": 0.4 * len(words), "icon": "mountain", "beats": beats.plan_beats("RNAs control stem cells.")}
+    tb = beats.time_beats(scene, words)
+    assert len(tb) >= 3
+    assert tb[0]["action"] == "talk" and tb[0]["icon"] == "atom"  # "huge" is not a hug; cells -> atom
+    assert any(b["action"] == "idea" for b in tb)
+    assert beats.split_spoken("a b c d e f", ["x", "y y"]) == ["a b", "c d e f"]
+    plan = dir_mod.heuristic_plan([{"narration": "Summary.", "visual": ""}], ["He walked home. Then he got rich."])[0]
+    assert [b["action"] for b in plan["beats"]] == ["walk", "money"]

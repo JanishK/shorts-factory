@@ -24,7 +24,7 @@ ACTIONS: dict[str, tuple[str, str]] = {
             "fastest speed* quick*", "bolt"),
     "money": ("money cash dollar* pound* euro* cent cents coin* gold* rich* wealth* fortune* paid pay pays paying "
               "price* cost* costs worth sold sell* buy* bought spent spend* salary salaries bank* billionaire* "
-              "millionaire* profit* earn* tax* debt* loan* invest* economy afford* treasure* jackpot lottery", "star"),
+              "millionaire* profit* earn earns earned earning* tax taxes taxed debt* loan* invest invested investing investment* investor* economy afford* treasure* jackpot lottery", "star"),
     "grow": ("grow* grew rise* rising rose increas* doubl* tripl* bigger biggest soar* climb* gain* "
              "expand* multipl* skyrocket* higher", "mountain"),
     "shrink": ("fall* fell drop* declin* shrink* shrank crash* lost lose loses losing less fewer smaller decreas* "
@@ -37,16 +37,16 @@ ACTIONS: dict[str, tuple[str, str]] = {
              "brain* learn* experiment* inventor* bright", "atom"),
     "travel": ("travel* world* country countries continent* ocean* sea sail* flew fly* flight* plane* ship* "
                "across abroad map* city cities island* earth globe planet voyage* explor*", "planet"),
-    "surprise": ("wow shock* surpris* incredibl* unbeliev* amazing astonish* suddenly sudden boom explo* "
+    "surprise": ("wow shock* surpris* incredibl* unbeliev* amazing astonish* suddenly sudden boom explod* explosion* "
                  "insane crazy wild bizarre", "star"),
-    "celebrate": ("win wins won winning winner* victor* success* celebrat* champion* famous fame record* trophy "
+    "celebrate": ("win wins won winning winner* victor* success* celebrat* champion* famous fame record records trophy "
                   "prize* award* best greatest legend* hero*", "star"),
     "danger": ("danger* deadl* deadly kill* killed die died death dead poison* risk* warn* war wars disaster* "
                "fire* burn* attack* threat* toxic venom*", "bolt"),
     "sleep": ("sleep* slept dream* asleep tired nap* bed snore* moon", "eye"),
-    "build": ("build* built construct* creat* engineer* tower* bridge* wall* brick* "
+    "build": ("build* built construct* create created creating creation creator* engineer* tower* bridge* wall* brick* "
               "pyramid* factory machine* tool*", "mountain"),
-    "love": ("love* loved heart* friend* famil* kiss* married marri* romance romantic hug* mother "
+    "love": ("love loves loved loving lover* sweetheart* friend* famil* kiss* married marri* romance romantic hug hugs hugged hugging mother "
              "father mom dad baby babies", "heart"),
     "look": ("see sees seen saw look* watch* find finds found search* spot* spotted observ* notic* hidden "
              "hide* eye* view* telescope* microscope* camera*", "eye"),
@@ -62,6 +62,29 @@ ACTION_HELP = (
     "sleep (sleep, night, dreams), build (building or making things: bricks stack up), "
     "love (love, family, friends: floating hearts), look (seeing, finding, searching: a magnifying glass)"
 )
+# the scene icons (app/media/identity.py ICONS): a talk beat shows the one its words are about
+ICON_WORDS = {
+    "planet": "planet space orbit earth mars jupiter saturn moon solar galaxy universe asteroid",
+    "star": "star sun light shine bright supernova telescope",
+    "atom": "atom molecule particle quantum physics chemistry element cell cells dna gene genes protein proteins rna "
+            "microrna micrornas stem bacteria virus enzyme chemical",
+    "drop": "water ocean sea rain river ice lake liquid drink",
+    "leaf": "plant plants tree trees leaf forest animal animals species nature life grow tardigrade insect bird fish",
+    "bolt": "energy electric power lightning battery fast speed force heat",
+    "clock": "time day days week weeks month months year years ago century hour hours minute minutes second age old history ancient",
+    "heart": "heart body blood brain health human love organ organs tissue",
+    "eye": "see eye look vision watch colour color",
+    "mountain": "mountain volcano rock earthquake land ground stone fossil",
+    "wave": "sound wave wind air signal radio music vibration",
+}
+
+
+def icon_for(text: str, default: str = "question") -> str:
+    toks = {_norm(w) for w in text.split()}
+    best = max(ICON_WORDS, key=lambda k: len(toks & set(ICON_WORDS[k].split())))
+    return best if toks & set(ICON_WORDS[best].split()) else default
+
+
 _PRIORITY = ("money", "walk", "run", "danger", "celebrate", "travel", "build", "grow", "shrink", "time", "idea",
              "look", "love", "sleep", "surprise", "think")
 
@@ -148,13 +171,33 @@ def plan_beats(narration: str, suggested: list[str] | None = None) -> list[dict]
     return beats
 
 
+def split_spoken(spoken: str, narrations: list[str]) -> list[str]:
+    """The words actually spoken in each scene: the voiceover text shared out by each scene's narration length
+    (the same split the Voiceover agent uses to time the scenes). A scene's stored narration is often a summary."""
+    toks = spoken.split()
+    counts = [max(1, len(n.split())) for n in narrations]
+    out, acc, at = [], 0, 0
+    for i, c in enumerate(counts):
+        acc += c
+        end = len(toks) if i == len(counts) - 1 else round(acc * len(toks) / sum(counts))
+        out.append(" ".join(toks[at:end]))
+        at = end
+    return out
+
+
 def time_beats(scene: dict, words: list[dict]) -> list[dict]:
-    """Give each beat start_s/end_s inside the scene, by its share of the scene's spoken words."""
+    """Give each beat start_s/end_s inside the scene, by its share of the scene's spoken words.
+
+    When the spoken words are known and the beats were planned from text of a clearly different length (an older
+    storyboard planned from a scene summary), the beats are planned again from what is really said."""
     beats = scene.get("beats") or []
     s0, s1 = float(scene["start_s"]), float(scene["end_s"])
     if not beats:
         return []
     inside = [w for w in words if s0 <= w["start"] < s1]
+    planned = sum(max(1, int(b.get("words") or 1)) for b in beats)
+    if inside and all(w.get("word") for w in inside) and not 0.75 <= len(inside) / planned <= 1.34:
+        beats = plan_beats(" ".join(w["word"] for w in inside))
     counts = [max(1, int(b.get("words") or 1)) for b in beats]
     total, acc, bounds = sum(counts), 0, [s0]
     for c in counts[:-1]:
@@ -166,13 +209,13 @@ def time_beats(scene: dict, words: list[dict]) -> list[dict]:
             at = s0 + (s1 - s0) * acc / total
         bounds.append(min(s1 - 0.3, max(bounds[-1] + 0.6, at)))
     bounds.append(s1)
-    out = []
+    out, scene_icon = [], scene.get("icon") or "question"
     for b, a, z in zip(beats, bounds, bounds[1:]):
         if z - a < 0.3 and out:  # too short to show: fold it into the one before
             out[-1]["end_s"] = round(z, 3)
             continue
         out.append({"action": b.get("action", "talk"), "number": b.get("number") or "",
-                    "start_s": round(a, 3), "end_s": round(z, 3)})
+                    "icon": icon_for(b.get("text", ""), scene_icon), "start_s": round(a, 3), "end_s": round(z, 3)})
     return out
 
 

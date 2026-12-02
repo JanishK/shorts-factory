@@ -189,7 +189,7 @@ def draw_scene_frame(scene: dict, style: str, t: float, words: list[dict], chunk
     icon_name = scene.get("icon", "star")
     beat = next((b for b in scene.get("beats") or [] if b["start_s"] <= t < b["end_s"]), None)
     if beat:  # the icon follows what the voice says now, with a small pop when it changes
-        icon_name = icon_2d(beat["action"], icon_name)
+        icon_name = icon_2d(beat["action"], beat.get("icon") or icon_name)
         if beat["start_s"] > scene["start_s"] + 0.05:
             scale *= 0.85 + 0.15 * ease_back(min(1.0, (t - beat["start_s"]) / 0.35))
     # Content goes on its own layer so the camera move and fades touch only the

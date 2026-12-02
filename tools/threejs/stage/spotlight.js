@@ -482,7 +482,7 @@
       const BEATS = [];
       SC.forEach((s, i) => {
         const bs = s.beats && s.beats.length ? s.beats : [{ action: 'talk', number: '', start_s: s.start_s, end_s: s.end_s }];
-        bs.forEach((b) => BEATS.push({ si: i, action: b.action || 'talk', number: b.number || '', t0: b.start_s, t1: b.end_s }));
+        bs.forEach((b) => BEATS.push({ si: i, action: b.action || 'talk', number: b.number || '', icon: b.icon || '', t0: b.start_s, t1: b.end_s }));
       });
       BEATS[0].t0 = 0; BEATS[BEATS.length - 1].t1 = Math.max(D, BEATS[BEATS.length - 1].t1);
       const beatAt = (t) => { for (let k = 0; k < BEATS.length; k++) if (t < BEATS[k].t1) return k; return BEATS.length - 1; };
@@ -594,9 +594,14 @@
       // what hangs up top during each beat: the action's prop, or the scene's own icon / speech card
       sceneObjs.forEach((o) => { o.hanger = o.icon ? { g: o.icon, y: o.iconY, kind: 'icon', o, slots: [] } : { g: o.bubble, y: o.bubbleY, kind: 'bubble', o, slots: [] }; });
       const HANGERS = sceneObjs.map((o) => o.hanger), SLOTS = [];
+      // a talk beat about something else than the scene's icon shows that subject's icon (cells -> atom, blood -> heart...)
+      const ICONH = {};
+      const iconHanger = (name) => ICONH[name] ||= (() => { const m = cutout(iconArt(name), { res: 120, seed: 140 + name.length, thick: 0.05 }); m.scale.setScalar(1.1); const g = hung(m, Z.hang, [[-0.5, 1.6], [0.5, 1.6]]); g.visible = false; return { g, y: 6.2, kind: 'icon', slots: [] }; })();
       BEATS.forEach((b) => {
-        const p = propFor(b.action), h = p ? (p.hanger ||= { g: p.g, y: p.y, kind: 'prop', p, slots: [] }) : sceneObjs[b.si].hanger;
-        if (p && !HANGERS.includes(h)) HANGERS.push(h);
+        const o = sceneObjs[b.si], p = propFor(b.action);
+        let h = p ? (p.hanger ||= { g: p.g, y: p.y, kind: 'prop', p, slots: [] }) : o.hanger;
+        if (!p && o.icon && b.icon && b.icon !== (SC[b.si].icon || 'star')) h = iconHanger(b.icon);
+        if (!HANGERS.includes(h)) HANGERS.push(h);
         const last = SLOTS[SLOTS.length - 1];
         if (last && last.h === h) { last.t1 = b.t1; return; }
         const sl = { h, t0: b.t0, t1: b.t1 }; SLOTS.push(sl); h.slots.push(sl); b.slot = sl;

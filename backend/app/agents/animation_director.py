@@ -20,7 +20,7 @@ from app.agents._common import current_video, video_script
 from app.agents.research import numbers
 from app.llm import get_client
 from app import learning
-from app.media.beats import ACTION_HELP, ACTION_NAMES, plan_beats
+from app.media.beats import ACTION_HELP, ACTION_NAMES, plan_beats, split_spoken
 from app.media.identity import CAMERAS, ICONS, STYLES, TEMPLATES, TRANSITIONS, identity
 from app.models import AnimationScene, Storyboard, VideoIdea
 from app.orchestrator.base import BaseAgent, BudgetExceeded, PermanentError, StageContext, StageResult
@@ -72,12 +72,13 @@ def _key_phrase(narration: str, limit: int = 4) -> str:
     return " ".join(keep[:limit])
 
 
-def heuristic_plan(scenes: list[dict]) -> list[dict]:
+def heuristic_plan(scenes: list[dict], spoken: list[str] | None = None) -> list[dict]:
+    """spoken: the words really said in each scene (beats follow them); defaults to each scene's narration."""
     plan = []
     for i, s in enumerate(scenes):
         nums = sorted(numbers(s["narration"]), key=len, reverse=True)
         tpl = "big_number" if nums else ("title" if i == 0 else ("mascot" if i == len(scenes) - 1 else "icon"))
-        plan.append({"beats": plan_beats(s["narration"]), "template": tpl, "emphasis": _key_phrase(s["narration"]), "number": _number_as_said(s["narration"], nums),
+        plan.append({"beats": plan_beats(spoken[i] if spoken else s["narration"]), "template": tpl, "emphasis": _key_phrase(s["narration"]), "number": _number_as_said(s["narration"], nums),
                      "icon": _icon_for(s["narration"] + " " + s.get("visual", "")),
                      "camera": CAMERAS[(i + 1) % len(CAMERAS)], "transition": "pop" if i == 0 else TRANSITIONS[1 + i % 3]})
     return plan
@@ -90,14 +91,14 @@ def _number_as_said(narration: str, nums: list[str]) -> str:
     return m.group(0) if m else nums[0]
 
 
-def sanitize(direction: dict, narration: str, fallback: dict) -> tuple[dict, list[str]]:
+def sanitize(direction: dict, narration: str, fallback: dict, spoken: str | None = None) -> tuple[dict, list[str]]:
     """Keep the model's choices only where they are valid and truthful."""
     d, fixes = dict(fallback), []
     for key, allowed in (("template", TEMPLATES), ("icon", ICONS), ("camera", CAMERAS), ("transition", TRANSITIONS)):
         if direction.get(key) in allowed:
             d[key] = direction[key]
     if isinstance(direction.get("beats"), list):
-        d["beats"] = plan_beats(narration, [str(a) for a in direction["beats"]])
+        d["beats"] = plan_beats(spoken or narration, [str(a) for a in direction["beats"]])
     said = numbers(narration)
     emph = " ".join(str(direction.get("emphasis", "")).split()[:6])
     if emph and numbers(emph) <= said:
@@ -125,7 +126,9 @@ class AnimationDirectorAgent(BaseAgent):
         if not scenes:
             raise PermanentError("The script has no scenes")
         idea = db.get(VideoIdea, video.video_idea_id)
-        fallback = heuristic_plan(scenes)
+        # a scene's stored narration can be a summary: beats follow the words the voice will really say
+        spoken = split_spoken(script.voiceover_text or "", [s["narration"] for s in scenes]) if script.voiceover_text else None
+        fallback = heuristic_plan(scenes, spoken)
         style = ctx.settings["animation_style"]
         if style == "auto":
             # Keep the variant on a rework; otherwise a running style experiment picks it.
@@ -159,7 +162,8 @@ class AnimationDirectorAgent(BaseAgent):
 
         plan = []
         for i, s in enumerate(scenes):
-            d, fixes = sanitize(directions[i] if i < len(directions) else {}, s["narration"], fallback[i])
+            d, fixes = sanitize(directions[i] if i < len(directions) else {}, s["narration"], fallback[i],
+                                spoken[i] if spoken else None)
             for f in fixes:
                 ctx.log("warn", f"scene {i + 1}: {f}; used a phrase from the narration instead")
             plan.append(d)
