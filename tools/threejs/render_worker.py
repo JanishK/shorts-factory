@@ -38,11 +38,20 @@ def find_node() -> str | None:
     return shutil.which("node") or next((p for p in ("/opt/homebrew/bin/node", "/usr/local/bin/node") if Path(p).exists()), None)
 
 
+def find_ffmpeg() -> str | None:
+    """launchd and cron start us with a bare PATH, so also look where Homebrew puts ffmpeg."""
+    cands = [os.environ.get("FFMPEG_BIN"), shutil.which("ffmpeg"), "/opt/homebrew/bin/ffmpeg", "/usr/local/bin/ffmpeg"]
+    return next((c for c in cands if c and Path(c).exists()), None)
+
+
 def render_job(node: str, job: Path, done: Path, timeout: int, verify: bool, samples: int | None) -> bool:
     key = job.stem
     out, part, err = done / f"{key}.mp4", done / f"{key}.part.mp4", done / f"{key}.error"
     report, progress = done / f"{key}.report.json", done / f"{key}.progress.json"
     cmd = [node, str(HERE / "render.mjs"), "--job", str(job), "--output", str(part), "--progress", str(progress)]
+    ffmpeg = find_ffmpeg()
+    if ffmpeg:
+        cmd += ["--ffmpeg", ffmpeg]
     if samples:
         cmd += ["--samples", str(samples)]
     if verify:  # renders four preview stills first and fails the job if the picture is empty

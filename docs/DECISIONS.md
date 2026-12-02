@@ -123,3 +123,7 @@ Chosen by Janish on 28 Nov 2026 after the local 7B model kept writing scripts of
   (a time in the future, a missing or a corrupt file is ignored). A restart loop now starts no extra runs.
 - **Not changed:** the checks themselves still run on every start. The cause on the Mac was fixed by moving the project out of
   iCloud (a plain folder in the home directory); keep the project, `media/` and `node_modules` out of Desktop and Documents.
+
+## The render worker finds ffmpeg itself (2026-12-02)
+- **Why:** the nightly 3D run is started by launchd with only `/usr/bin:/bin:/usr/sbin:/sbin` on PATH, so Homebrew's ffmpeg was not found and every job from that run would have fallen back to 2D. The watchdog's `--watch` worker was not affected.
+- **How:** `render_worker.py` looks in `FFMPEG_BIN`, PATH and the Homebrew folders and passes `--ffmpeg` to the Three.js renderer.
