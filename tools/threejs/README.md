@@ -19,7 +19,14 @@ change it). Then Dashboard > Settings > **Renderer** > `3d`. Render the queue no
   stage lamps with visible beams and haze, soft shadows, bloom, grain. Built from the job automatically: each scene is a painted
   backdrop and ground flats sliding in, its icon flown in on rods, the mascot pushed along a floor slot (it hops, blinks and
   talks with the narration), and an easel card carrying the scene's line (a counting number on big-number scenes). The
-  lamp colour changes with each scene. Frames are averaged from several sub-renders (`--samples`, default 4: about 0.5 s/frame on the Mac mini, ~15 min for a 60 s Short; 6 is a little smoother and slower) for motion blur,
+  lamp colour changes with each scene.
+  **Beats:** each scene arrives cut into beats (a phrase each, about 2-4 s, timed from the voice's word timings) with an
+  action picked by the Animation Director from what the voice says (`backend/app/media/beats.py`): talk, walk, run, money,
+  grow, shrink, time, think, idea, travel, surprise, celebrate, danger, sleep, build, love, look. Every beat flies in its
+  own prop (signpost, stopwatch, money bag, bar chart, clock, thought cloud, light bulb, globe with a plane, burst,
+  trophy, warning sign, moon, bricks, heart, magnifying glass; the scene icon while the narrator just talks), Dot acts it
+  out (walks or runs across the stage with stepping feet, jumps, sleeps, trembles...), coins / confetti / hearts / Zs
+  fall or rise around it, the lamps take the beat's mood, and a number said in a beat counts up on the easel card. Frames are averaged from several sub-renders (`--samples`, default 4: about 0.5 s/frame on the Mac mini, ~15 min for a 60 s Short; 6 is a little smoother and slower) for motion blur,
   depth of field and soft shadows. Source: `stage/stage.js` (the rendering kit) and `stage/spotlight.js` (the look).
 - `classic`: the plain port of the Blender scene below (`SHORTS_3D_LOOK=classic` or `--look classic`).
 

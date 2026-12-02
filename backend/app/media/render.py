@@ -19,6 +19,7 @@ import numpy as np
 from PIL import Image, ImageDraw
 
 from app.media import sprites
+from app.media.beats import icon_2d
 from app.media.identity import FPS, H, PALETTES, W, font
 
 RENDER_VERSION = 2  # v2: 60 fps, eased camera on the content layer only, fade-out at scene ends
@@ -186,6 +187,11 @@ def draw_scene_frame(scene: dict, style: str, t: float, words: list[dict], chunk
 
     tpl, emph = scene.get("template", "icon"), scene.get("emphasis", "")
     icon_name = scene.get("icon", "star")
+    beat = next((b for b in scene.get("beats") or [] if b["start_s"] <= t < b["end_s"]), None)
+    if beat:  # the icon follows what the voice says now, with a small pop when it changes
+        icon_name = icon_2d(beat["action"], icon_name)
+        if beat["start_s"] > scene["start_s"] + 0.05:
+            scale *= 0.85 + 0.15 * ease_back(min(1.0, (t - beat["start_s"]) / 0.35))
     # Content goes on its own layer so the camera move and fades touch only the
     # content, never the background: no jump in the background between scenes.
     layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
@@ -240,7 +246,7 @@ def draw_scene_frame(scene: dict, style: str, t: float, words: list[dict], chunk
 
 
 def scene_key(scene: dict, style: str, words: list[dict]) -> str:
-    keep = {k: scene.get(k) for k in ("template", "emphasis", "number", "icon", "camera", "transition", "start_s", "end_s")}
+    keep = {k: scene.get(k) for k in ("template", "emphasis", "number", "icon", "camera", "transition", "start_s", "end_s", "beats")}
     blob = json.dumps([RENDER_VERSION, style, keep, words], sort_keys=True, default=str)
     return hashlib.sha256(blob.encode()).hexdigest()[:24]
 

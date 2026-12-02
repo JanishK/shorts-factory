@@ -70,7 +70,7 @@ A blocked preflight does not consume an attempt.
 | 2 | Research & Fact-Checking | 2 | LLM | yes | topic → `research_records`, `research_sources` (verified vs speculative, flags) |
 | 3 | Viral Content Strategist | 2 | LLM | yes | researched topics + past performance → `video_ideas` with 0-100 score breakdown and rationale |
 | 4 | Scriptwriter | 2 | LLM | yes | idea + research → `scripts` (hook, alt hook, body, payoff, voiceover text, scenes, duration; flags `needs_longer_format`) |
-| 5 | Animation Director | 3 | LLM (rule-based fallback at the usage cap) | yes | script → `storyboards`, `animation_scenes` (template, on-screen text, icon, camera, transition; style and palette). On-screen numbers must be said in the narration |
+| 5 | Animation Director | 3 | LLM (rule-based fallback at the usage cap) | yes | script → `storyboards`, `animation_scenes` (template, on-screen text, icon, camera, transition, and beats: one action per spoken phrase such as walk, money or time, so the 3D stage follows the voice; style and palette). On-screen numbers must be said in the narration |
 | 6 | Voiceover | 3 | Piper | no | script → `voiceovers` (WAV, duration, word timings); re-times scenes to the audio; cached |
 | 7 | Video Production | 3 | Built-in renderer, FFmpeg | no | scenes + voiceover → per-scene clips (cached), word-by-word captions, generated or licensed music, SFX, -14 LUFS → `videos.file_path`, cover, `videos.assets` licence records |
 | 8 | Quality Control | 3 | FFmpeg | no | video → `qc_score` from 9 measured checks, `qc_report`; sends back to the earliest stage that can fix it below the threshold |
