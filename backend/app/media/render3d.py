@@ -1,10 +1,10 @@
-"""Hand-off to the Blender 3D renderer.
+"""Hand-off to the Three.js 3D renderer.
 
 The pipeline writes a *job* (the storyboard plus the spoken words) into
 `<media>/render3d/jobs/<key>.json`. A small worker that runs on the computer
-that has Blender (tools/blender/render_worker.py, started nightly) renders it
-with tools/blender/scene3d.py and writes `<media>/render3d/done/<key>.mp4`
-(video only), or `<key>.error` if Blender failed. Video Production then adds
+that has Node (tools/threejs/render_worker.py, started nightly) renders it
+with tools/threejs/render.mjs and writes `<media>/render3d/done/<key>.mp4`
+(video only), or `<key>.error` if the render failed. Video Production then adds
 the word-by-word captions here (Pillow, same look as the 2D renderer), mixes
 the audio and carries on exactly as for a 2D render.
 
@@ -44,7 +44,7 @@ def build_job(style: str, scenes: list[dict], words: list[dict], duration_s: flo
         "duration_s": round(max(duration_s, scenes[-1]["end_s"]), 2),
         "palette": {k: hexc(getattr(p, k)) for k in p.__dataclass_fields__},
         "scenes": [{**{k: s.get(k) for k in SCENE_KEYS}, "beats": time_beats(s, words)} for s in scenes],
-        # only start/end matter to Blender (mouth movement); the text is not needed there
+        # only start/end matter to the renderer (mouth movement); the text is not needed there
         "words": [{"start": round(w["start"], 3), "end": round(w["end"], 3)} for w in words],
     }
 
@@ -63,7 +63,7 @@ def worker_error(media_root, key: str) -> str | None:
 
 
 def request(media_root, job: dict, key: str, video_id: int | None = None) -> Path:
-    """Queue the job for the Blender worker (idempotent). `meta` only tells the dashboard which video it is."""
+    """Queue the job for the 3D worker (idempotent). `meta` only tells the dashboard which video it is."""
     jobs, done = dirs(media_root)
     jobs.mkdir(parents=True, exist_ok=True)
     done.mkdir(parents=True, exist_ok=True)
@@ -122,7 +122,7 @@ def waiting_seconds(job_path: Path) -> float:
 
 
 def add_captions(clip: Path, out: Path, words: list[dict], style: str, ffmpeg: str = "ffmpeg") -> Path:
-    """Decode the Blender clip, draw the captions on every frame and re-encode."""
+    """Decode the 3D clip, draw the captions on every frame and re-encode."""
     accent = PALETTES[style].accent
     chunks = render.caption_chunks(words)
     dec = subprocess.Popen([ffmpeg, "-loglevel", "error", "-i", str(clip), "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],

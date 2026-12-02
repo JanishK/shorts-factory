@@ -1,18 +1,16 @@
 # 3D Shorts with Three.js (default 3D renderer)
 
-Free and local. Same job files, same output and same fallbacks as the Blender renderer (`tools/blender/`), but the
-scene is drawn by Three.js in headless Chromium and the frames go straight into ffmpeg. No Blender install, and it
-uses the GPU (Metal on a Mac) so it is far faster than Blender's EEVEE.
+Free and local. The only 3D renderer (Blender was removed; 2D is the fallback). The pipeline queues a job per Short, the scene is drawn by
+Three.js in headless Chromium and the frames go straight into ffmpeg. It uses the GPU (Metal on a Mac).
 
 ## Setup (once)
 Needs Node.js 20+ (`brew install node` on a Mac) and ffmpeg.
 
-    python tools/blender/render_worker.py --setup --media ./media
+    python tools/threejs/render_worker.py --setup --media ./media
 
 installs the packages (`npm ci`) and Chromium (about 150 MB) here, then schedules the nightly run (`--at 03:30` to
-change it). Then Dashboard > Settings > **Renderer** > `3d`. Render the queue now: `python tools/blender/render_worker.py --media ./media`
+change it). Then Dashboard > Settings > **Renderer** > `3d`. Render the queue now: `python tools/threejs/render_worker.py --media ./media`
 (add `--watch` to keep picking up jobs all day, which is sensible now that a Short takes minutes, not half an hour).
-`--backend blender` still runs the old Blender path.
 
 ## Looks
 - `stage` (default): **Spotlight Stage**, a toy theatre at night: velvet curtains, a timber stage, painted card cut-outs in layers,

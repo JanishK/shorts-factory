@@ -118,7 +118,7 @@ export function Loading() {
   return <div className="skeleton h-24 w-full rounded-xl" />;
 }
 
-/** "3D render 42% · about 6 min left" style text for a Blender render. */
+/** "3D render 42% · about 6 min left" style text for a 3D render. */
 export function renderText(r: { state: string; percent: number; eta_s: number | null; frame: number; total: number }): string {
   if (r.state === "queued") return "3D render queued, starts at the next render run";
   if (r.state === "checking") return "3D render: checking the scene";

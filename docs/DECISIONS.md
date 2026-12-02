@@ -89,7 +89,7 @@ Chosen by Janish on 28 Nov 2026 after the local 7B model kept writing scripts of
 - **Why:** Samantha asked for Three.js. Blender took about 30 min for a 60 s Short on the Mac mini; Three.js in headless
   Chromium renders on the GPU and encodes straight into ffmpeg. All free and local.
 - **How:** `tools/threejs/` consumes the same job files and writes the same `done/<key>.mp4`, progress and report files,
-  so the pipeline, QC gate, 2D fallback and dashboard progress are unchanged. `render_worker.py --backend blender` keeps the old path.
+  so the pipeline, QC gate, 2D fallback and dashboard progress are unchanged. Blender was then removed entirely (Samantha: not good for video); `tools/blender/` is gone and the worker is `tools/threejs/render_worker.py`.
 - **Trade-offs:** lighting is simpler than Blender's path-traced-style EEVEE look; the font is Impact on macOS, otherwise bundled Liberation Sans Bold.
 
 ## Multiple YouTube channels (2026-12-01)
@@ -123,3 +123,7 @@ Chosen by Janish on 28 Nov 2026 after the local 7B model kept writing scripts of
   (a time in the future, a missing or a corrupt file is ignored). A restart loop now starts no extra runs.
 - **Not changed:** the checks themselves still run on every start. The cause on the Mac was fixed by moving the project out of
   iCloud (a plain folder in the home directory); keep the project, `media/` and `node_modules` out of Desktop and Documents.
+
+## The render worker finds ffmpeg itself (2026-12-02)
+- **Why:** the nightly 3D run is started by launchd with only `/usr/bin:/bin:/usr/sbin:/sbin` on PATH, so Homebrew's ffmpeg was not found and every job from that run would have fallen back to 2D. The watchdog's `--watch` worker was not affected.
+- **How:** `render_worker.py` looks in `FFMPEG_BIN`, PATH and the Homebrew folders and passes `--ffmpeg` to the Three.js renderer.
