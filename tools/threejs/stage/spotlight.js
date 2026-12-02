@@ -409,14 +409,15 @@
       // ------------------------------------------------------------ the easel at the front, and the actor
       const easelG = new THREE.Group(); easelG.position.set(0, 0, Z.easel); easelG.rotation.x = EASEL_TILT(); scene.add(easelG);
       function EASEL_TILT() { return -0.08; }
-      for (const sx of [-1, 1]) { const leg = add(K.roundedBox(0.08, 3.5, 0.05, 0.012, 2), wood, [sx * 2.1, 1.75, -0.08], easelG); leg.rotation.z = -sx * 0.04; }
-      add(K.roundedBox(4.9, 0.06, 0.16, 0.012, 2), wood, [0, 2.4, 0.04], easelG);
+      for (const sx of [-1, 1]) { const leg = add(K.roundedBox(0.08, 3.9, 0.05, 0.012, 2), wood, [sx * 2.1, 1.95, -0.08], easelG); leg.rotation.z = -sx * 0.04; }
+      add(K.roundedBox(4.9, 0.06, 0.16, 0.012, 2), wood, [0, 2.8, 0.04], easelG);
       const dotCard = cutout(dotArt(), { res: 150, seed: 3, thick: 0.05 });
       const dotG = onSlot(dotCard, Z.actor, -1, 1.3);
       const eyes = [-1, 1].map((s) => { const e = cutout(eyeArt(), { res: 220, seed: 4, thick: 0.02, parent: dotCard }); e.position.set(s * 0.34, 1.12, 0.045); return e; });
       const mouth = cutout(mouthArt(), { res: 200, seed: 6, thick: 0.02, parent: dotCard }); mouth.position.set(0, 0.62, 0.045);
       // --- the cast of each scene
-      const EASEL = { w: 4.6, h: 1.9, y: 3.45, tilt: -0.08 }, CPX = 280;
+      const UP = (x) => x.replace(/[^\u0370-\u03ff]+/g, (m) => m.toUpperCase());   // capitals, but Greek letters stay as said (β, not Β)
+      const EASEL = { w: 4.6, h: 1.9, y: 3.85, tilt: -0.08 }, CPX = 280;
       const sceneObjs = SC.map((s, i) => {
         const tpl = s.template || 'icon', side = i % 2 ? -1 : 1, o = { s, i, tpl, side, all: [] };
         const back = cutout([{ draw: paintBack(i, 0) }, { pts: rect(-FW / 2, 0, FW / 2, FH) }], { res: 60, seed: 30 + i, thick: 0.04 }); back.position.z = Z.wall + (i % 2) * 0.03; o.back = back;
@@ -427,15 +428,15 @@
         if (!mascot) {
           const m = cutout(iconArt(s.icon || 'star'), { res: 120, seed: 90 + i, thick: 0.05 });
           o.iconScale = tpl === 'icon' ? 1.2 : big ? 0.8 : 1.05; m.scale.setScalar(o.iconScale);
-          o.iconY = big ? 6.9 : tpl === 'icon' ? 6.1 : 6.3;
+          o.iconY = (big ? 6.9 : tpl === 'icon' ? 6.1 : 6.3) + 0.4;   // clear of the easel card
           o.icon = hung(m, Z.hang, [[-0.5, 1.3 * o.iconScale / 1.2 + 0.4], [0.5, 1.3 * o.iconScale / 1.2 + 0.4]]);
         } else {   // the speech card: a rounded card on rods with the line painted on it
           const emph = (s.emphasis || '').trim(), W = 4.6, H = 2.7, f = '500 100px "Oswald"';
-          const t = fitLines(emph.toUpperCase(), f, W - 0.7, H - 0.6, [0.62, 0.52, 0.44, 0.38, 0.32], 4);
+          const t = fitLines(UP(emph), f, W - 0.7, H - 0.6, [0.62, 0.52, 0.44, 0.38, 0.32], 4);
           const items = [{ pts: round(rect(-W / 2, -H / 2, W / 2, H / 2), 3), fill: '#f4ecd6' }, { pts: round(rect(-W / 2 + 0.12, -H / 2 + 0.12, W / 2 - 0.12, H / 2 - 0.12), 2), fill: '#f4ecd6', cut: false, ink: 0.01 },
             { draw: (c) => t.lines.forEach((l, k) => label(c, l, 0, (t.lines.length - 1) / 2 * t.size * 1.1 - k * t.size * 1.1, t.size, f, '#14110e')) }];
           const m = cutout(items, { res: 170, seed: 95 + i, thick: 0.05 });
-          o.bubble = hung(m, Z.hang, [[-1.4, H / 2], [1.4, H / 2]]); o.bubbleY = 5.6;
+          o.bubble = hung(m, Z.hang, [[-1.4, H / 2], [1.4, H / 2]]); o.bubbleY = 5.9;
         }
         // the easel card (on mascot scenes the words are in the speech card, so the easel only comes up to show a number)
         {
@@ -456,9 +457,9 @@
         if (number) {
           const f = '700 100px "Oswald"'; meas.font = f; const s = Math.min(1.25, (EASEL.w - 0.9) * 100 / meas.measureText(number).width);
           c.font = `700 ${s * px}px "Oswald"`; c.fillStyle = '#8f1d15'; c.fillText(shownNum == null ? number : shownNum, W / 2, H * (text ? 0.56 : 0.66));
-          if (text) { const t = fitLines(text.toUpperCase(), '500 100px "Oswald"', EASEL.w - 0.9, 0.5, [0.34, 0.3, 0.26, 0.22], 1); c.fillStyle = '#14110e'; c.font = `500 ${t.size * px}px "Oswald"`; c.fillText(t.lines[0] || '', W / 2, H * 0.84); }
+          if (text) { const t = fitLines(UP(text), '500 100px "Oswald"', EASEL.w - 0.9, 0.5, [0.34, 0.3, 0.26, 0.22], 1); c.fillStyle = '#14110e'; c.font = `500 ${t.size * px}px "Oswald"`; c.fillText(t.lines[0] || '', W / 2, H * 0.84); }
         } else if (text) {
-          const t = fitLines(text.toUpperCase(), '500 100px "Oswald"', EASEL.w - 0.8, EASEL.h - 0.5, [0.7, 0.6, 0.52, 0.44, 0.38, 0.32, 0.27], 3); c.font = `500 ${t.size * px}px "Oswald"`;
+          const t = fitLines(UP(text), '500 100px "Oswald"', EASEL.w - 0.8, EASEL.h - 0.5, [0.7, 0.6, 0.52, 0.44, 0.38, 0.32, 0.27], 3); c.font = `500 ${t.size * px}px "Oswald"`;
           t.lines.forEach((l, k) => c.fillText(l, W / 2, H / 2 + (k - (t.lines.length - 1) / 2) * t.size * 1.1 * px + t.size * px * 0.34));
         }
       }
@@ -493,7 +494,7 @@
 
       // ---- the props, one per action, built on first use and flown in on rods
       function makeProp(action) {
-        const G = new THREE.Group(), P = { G, y: 6.3, rods: [[-0.6, 1.4], [0.6, 1.4]], animate: () => {} };
+        const G = new THREE.Group(), P = { G, y: 6.75, rods: [[-0.6, 1.4], [0.6, 1.4]], animate: () => {} };
         if (action === 'money') {
           const bag = hull([...ell(0, -0.3, 1.0, 0.9, 40), [-0.62, 1.05], [0.62, 1.05], [-0.3, 0.62], [0.3, 0.62]]);
           const m = sub([{ pts: bag, fill: '#c39a5a' }, { line: [[-0.5, 0.55], [0.5, 0.55]], w: 0.09, color: '#6b4a22' },
@@ -575,7 +576,7 @@
           sub([{ pts: rect(-1.25, -1.17, 1.25, -1.07), fill: '#7a5330' }], G, { seed: 67 });
           const spots = [[-0.74, -0.88], [0, -0.88], [0.74, -0.88], [-0.37, -0.5], [0.37, -0.5], [0, -0.12]];
           const bricks = spots.map((p, k) => { const b = sub([{ pts: rect(-0.35, -0.18, 0.35, 0.18), fill: k % 2 ? '#b5523b' : '#a64a35' }, { line: [[-0.2, 0.06], [0.1, 0.06]], w: 0.02, color: '#7a2f20' }], G, { seed: 68 + k, res: 100 }); b.userData.p = p; return b; });
-          P.rods = [[-1.15, -1.07], [1.15, -1.07]]; P.y = 6.9; G.scale.setScalar(1.25);
+          P.rods = [[-1.15, -1.07], [1.15, -1.07]]; P.y = 7.3; G.scale.setScalar(1.25);
           P.animate = (lt) => bricks.forEach((b, k) => { const u = seg(lt, 0.15 + 0.3 * k, 0.65 + 0.3 * k, E.outBounce); b.visible = lt > 0.15 + 0.3 * k; b.position.set(b.userData.p[0], b.userData.p[1] + (1 - u) * 2.6, 0.02); });
         } else if (action === 'love') {
           const m = sub(iconArt('heart'), G, { seed: 70 });
@@ -596,7 +597,7 @@
       const HANGERS = sceneObjs.map((o) => o.hanger), SLOTS = [];
       // a talk beat about something else than the scene's icon shows that subject's icon (cells -> atom, blood -> heart...)
       const ICONH = {};
-      const iconHanger = (name) => ICONH[name] ||= (() => { const m = cutout(iconArt(name), { res: 120, seed: 140 + name.length, thick: 0.05 }); m.scale.setScalar(1.1); const g = hung(m, Z.hang, [[-0.5, 1.6], [0.5, 1.6]]); g.visible = false; return { g, y: 6.2, kind: 'icon', slots: [] }; })();
+      const iconHanger = (name) => ICONH[name] ||= (() => { const m = cutout(iconArt(name), { res: 120, seed: 140 + name.length, thick: 0.05 }); m.scale.setScalar(1.1); const g = hung(m, Z.hang, [[-0.5, 1.6], [0.5, 1.6]]); g.visible = false; return { g, y: 6.75, kind: 'icon', slots: [] }; })();
       BEATS.forEach((b) => {
         const o = sceneObjs[b.si], p = propFor(b.action);
         let h = p ? (p.hanger ||= { g: p.g, y: p.y, kind: 'prop', p, slots: [] }) : o.hanger;

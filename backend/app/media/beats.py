@@ -63,26 +63,32 @@ ACTION_HELP = (
     "love (love, family, friends: floating hearts), look (seeing, finding, searching: a magnifying glass)"
 )
 # the scene icons (app/media/identity.py ICONS): a talk beat shows the one its words are about
-ICON_WORDS = {
-    "planet": "planet space orbit earth mars jupiter saturn moon solar galaxy universe asteroid",
-    "star": "star sun light shine bright supernova telescope",
-    "atom": "atom molecule particle quantum physics chemistry element cell cells dna gene genes protein proteins rna "
-            "microrna micrornas stem bacteria virus enzyme chemical",
-    "drop": "water ocean sea rain river ice lake liquid drink",
-    "leaf": "plant plants tree trees leaf forest animal animals species nature life grow tardigrade insect bird fish",
-    "bolt": "energy electric power lightning battery fast speed force heat",
-    "clock": "time day days week weeks month months year years ago century hour hours minute minutes second age old history ancient",
-    "heart": "heart body blood brain health human love organ organs tissue",
-    "eye": "see eye look vision watch colour color",
-    "mountain": "mountain volcano rock earthquake land ground stone fossil",
-    "wave": "sound wave wind air signal radio music vibration",
+ICON_WORDS = {  # a word ending in "*" matches any word starting with it
+    "planet": "planet* space orbit* earth mars jupiter saturn moon* solar galax* universe asteroid* comet*",
+    "star": "star stars sun sunlight light shine* bright* supernova* telescope*",
+    "atom": "atom* molecul* particle* quantum physic* chemi* element* cell cells cellular dna gene genes genetic* "
+            "protein* rna* microrna* stem bacteri* virus* enzyme* tissue* biolog* scien* lab* catenin* signal* "
+            "receptor* hormone* neuron* evolution* organism* microscop* experiment*",
+    "drop": "water ocean* sea seas rain* river* ice lake* liquid* drink*",
+    "leaf": "plant plants tree trees leaf leaves forest* animal* species nature natural life grow* tardigrade* "
+            "insect* bird* fish* worm* creature*",
+    "bolt": "energy electric* power* lightning battery fast speed* force heat",
+    "clock": "time times day days week weeks month months year years ago century centuries hour* minute* second "
+             "seconds age ages old older oldest history histor* ancient",
+    "heart": "heart* body bodies blood health* healthy human* organ organs muscle* bone* dental teeth tooth heal* "
+             "medic* doctor* disease*",
+    "eye": "see eye eyes look* vision watch* colour* color*",
+    "mountain": "mountain* volcan* rock rocks earthquake* land ground stone* fossil*",
+    "wave": "sound* wave* wind air radio music* vibrat*",
 }
 
 
-def icon_for(text: str, default: str = "question") -> str:
-    toks = {_norm(w) for w in text.split()}
-    best = max(ICON_WORDS, key=lambda k: len(toks & set(ICON_WORDS[k].split())))
-    return best if toks & set(ICON_WORDS[best].split()) else default
+def icon_for(text: str, default: str = "") -> str:
+    """The scene icon a phrase is about, or `default` when no word points to one."""
+    words = [_norm(w) for w in text.split()]
+    sc = {k: sum(1 for w in words if w and any(_matches(w, x) for x in v.split())) for k, v in ICON_WORDS.items()}
+    best = max(sc, key=sc.get)
+    return best if sc[best] else default
 
 
 _PRIORITY = ("money", "walk", "run", "danger", "celebrate", "travel", "build", "grow", "shrink", "time", "idea",
@@ -209,14 +215,24 @@ def time_beats(scene: dict, words: list[dict]) -> list[dict]:
             at = s0 + (s1 - s0) * acc / total
         bounds.append(min(s1 - 0.3, max(bounds[-1] + 0.6, at)))
     bounds.append(s1)
-    out, scene_icon = [], scene.get("icon") or "question"
+    out, last_icon = [], ""
     for b, a, z in zip(beats, bounds, bounds[1:]):
         if z - a < 0.3 and out:  # too short to show: fold it into the one before
             out[-1]["end_s"] = round(z, 3)
             continue
         out.append({"action": b.get("action", "talk"), "number": b.get("number") or "",
-                    "icon": icon_for(b.get("text", ""), scene_icon), "start_s": round(a, 3), "end_s": round(z, 3)})
+                    "icon": icon_for(b.get("text", ""), last_icon), "start_s": round(a, 3), "end_s": round(z, 3)})
+        last_icon = out[-1]["icon"]  # a phrase with no topic word keeps the topic of the one before
     return out
+
+
+def fill_icons(scenes: list[dict]) -> None:
+    """Beats that never got a topic icon take the video's main topic (the commonest icon), else the scene's own."""
+    seen = [b["icon"] for s in scenes for b in s.get("beats") or [] if b.get("icon")]
+    main = max(set(seen), key=seen.count) if seen else ""
+    for s in scenes:
+        for b in s.get("beats") or []:
+            b["icon"] = b.get("icon") or main or s.get("icon") or "question"
 
 
 def icon_2d(action: str, scene_icon: str) -> str:
