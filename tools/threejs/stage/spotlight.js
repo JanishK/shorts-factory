@@ -686,7 +686,8 @@
               // the number on the card: the latest beat of this scene that says one counts up from when it is said
               let num = null, from = s0, k0 = 0.5;
               if (s.number && o.tpl === 'big_number') num = s.number;
-              for (const b of BEATS) if (b.si === o.i && b.number && b.t0 <= t) { num = b.number; from = b.numAt; k0 = 0; }
+              for (const b of BEATS) if (b.si === o.i && b.number && b.numAt <= t) {   // nothing shows before it is said
+                num = b.number; from = b.numAt; k0 = 0; }
               const key = num ? num + '|' + String(countUp(num, seg(t - from, k0, k0 + 1, E.out))) : '';
               if (o.cardKey !== key && (num || o.cardKey)) { o.cardKey = key; const shown = key.split('|')[1]; o.cardTex.redraw((c, W, H) => drawCard(c, W, H, o.emph, num, num ? shown : undefined)); }
             }

@@ -77,3 +77,11 @@ def test_numbers_count_from_when_they_are_said():
     tb = beats.time_beats({"start_s": 0, "end_s": 6, "beats": beats.plan_beats(spoken)}, words)
     assert tb[0]["number"] == "$50,000" and tb[0]["number_s"] == 3.5
     assert beats.number_in("it sold for 3 million dollars") == "$3 million"
+
+
+def test_a_folded_short_beat_keeps_its_action():
+    words = [{"word": w, "start": t, "end": t + 0.2} for w, t in
+             [("He", 0.0), ("spent", 0.3), ("it", 0.6), ("all", 0.9), ("fast", 1.2), ("tonight.", 1.5), ("He", 1.8), ("lost", 2.0), ("everything.", 2.2)]]
+    scene = {"start_s": 0, "end_s": 2.5, "beats": [{"words": 6, "action": "talk", "number": ""}, {"words": 3, "action": "shrink", "number": ""}]}
+    tb = beats.time_beats(scene, words)
+    assert len(tb) == 1 and tb[0]["action"] == "shrink"

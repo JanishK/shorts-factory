@@ -228,7 +228,12 @@ def time_beats(scene: dict, words: list[dict]) -> list[dict]:
     out, last_icon, run = [], "", 0
     for b, a, z in zip(beats, bounds, bounds[1:]):
         if z - a < MIN_BEAT_S and out:  # too short to read: fold it into the one before
-            out[-1]["end_s"] = round(z, 3)
+            prev = out[-1]
+            prev["end_s"] = round(z, 3)
+            if prev["action"] == "talk" and b.get("action", "talk") != "talk":  # the stronger action wins
+                prev["action"] = b["action"]
+            if b.get("number") and not prev["number"]:
+                prev["number"], prev["number_s"] = b["number"], round(spoken_at(a, z, b["number"]), 3)
             continue
         rank = icon_ranking(b.get("text", ""))
         icon = rank[0] if rank else last_icon  # a phrase with no topic word keeps the topic of the one before
