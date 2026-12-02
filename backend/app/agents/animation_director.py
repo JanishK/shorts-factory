@@ -68,7 +68,8 @@ def _icon_for(text: str) -> str:
 def _key_phrase(narration: str, limit: int = 4) -> str:
     words = [w.strip(".,!?;:\"'") for w in narration.split()]
     keep = [w for w in words if w and w.lower() not in {"the", "a", "an", "and", "of", "to", "is", "are", "it", "that",
-                                                         "this", "in", "on", "for", "with", "can", "its", "was"}]
+                                                         "this", "in", "on", "for", "with", "can", "its", "was", "but", "so",
+                                                         "then", "he", "she", "they", "it", "his", "her", "their", "now"}]
     return " ".join(keep[:limit])
 
 

@@ -69,3 +69,11 @@ def test_beats_follow_the_spoken_words_not_a_scene_summary():
     assert beats.split_spoken("a b c d e f", ["x", "y y"]) == ["a b", "c d e f"]
     plan = dir_mod.heuristic_plan([{"narration": "Summary.", "visual": ""}], ["He walked home. Then he got rich."])[0]
     assert [b["action"] for b in plan["beats"]] == ["walk", "money"]
+
+
+def test_numbers_count_from_when_they_are_said():
+    spoken = "Months later he found gold nuggets worth $50,000 in the river."
+    words = [{"word": w, "start": 0.5 * i, "end": 0.5 * i + 0.4} for i, w in enumerate(spoken.split())]
+    tb = beats.time_beats({"start_s": 0, "end_s": 6, "beats": beats.plan_beats(spoken)}, words)
+    assert tb[0]["number"] == "$50,000" and tb[0]["number_s"] == 3.5
+    assert beats.number_in("it sold for 3 million dollars") == "$3 million"

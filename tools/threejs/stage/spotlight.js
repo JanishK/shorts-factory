@@ -483,7 +483,7 @@
       const BEATS = [];
       SC.forEach((s, i) => {
         const bs = s.beats && s.beats.length ? s.beats : [{ action: 'talk', number: '', start_s: s.start_s, end_s: s.end_s }];
-        bs.forEach((b) => BEATS.push({ si: i, action: b.action || 'talk', number: b.number || '', icon: b.icon || '', t0: b.start_s, t1: b.end_s }));
+        bs.forEach((b) => BEATS.push({ si: i, action: b.action || 'talk', number: b.number || '', icon: b.icon || '', numAt: b.number_s == null ? b.start_s : b.number_s, t0: b.start_s, t1: b.end_s }));
       });
       BEATS[0].t0 = 0; BEATS[BEATS.length - 1].t1 = Math.max(D, BEATS[BEATS.length - 1].t1);
       const beatAt = (t) => { for (let k = 0; k < BEATS.length; k++) if (t < BEATS[k].t1) return k; return BEATS.length - 1; };
@@ -517,10 +517,10 @@
           const bars = [0, 1, 2, 3].map((i) => { const b = sub([{ pts: rect(-0.21, 0, 0.21, 1), fill: i % 2 ? SEC : ACC }], G, { seed: 43 + i, res: 90 }); b.position.set(-0.8 + 0.6 * i, -1.0, 0.03); return b; });
           const arrow = sub([{ pts: [[0, 0.5], [0.4, 0.05], [0.15, 0.05], [0.15, -0.5], [-0.15, -0.5], [-0.15, 0.05], [-0.4, 0.05]], fill: up ? GREEN : RED }], G, { seed: 47 });
           arrow.position.z = 0.08; if (!up) arrow.rotation.z = Math.PI;
-          const from = up ? [0.15, 0.15, 0.15, 0.15] : [2.0, 2.0, 2.0, 2.0], to = up ? [0.55, 0.95, 1.45, 2.05] : [1.7, 1.15, 0.65, 0.25];
+          const from = up ? [0.15, 0.15, 0.15, 0.15] : [2.05, 1.85, 1.95, 2.0], to = up ? [0.55, 0.95, 1.45, 2.05] : [1.6, 1.0, 0.5, 0.15];
           P.animate = (lt) => {
-            bars.forEach((b, i) => { b.scale.y = K.lerp(from[i], to[i], seg(lt, 0.15 + 0.22 * i, 0.75 + 0.22 * i, up ? E.outBack : E.outBounce)); });
-            const k = seg(lt, 0.3, 1.6, E.inOut); arrow.position.x = K.lerp(-0.7, 0.9, k); arrow.position.y = up ? K.lerp(-0.2, 1.25, k) : K.lerp(1.2, -0.2, k);
+            bars.forEach((b, i) => { b.scale.y = K.lerp(from[i], to[i], seg(lt, 0.1 + 0.1 * i, 0.55 + 0.1 * i, up ? E.outBack : E.outBounce)); });
+            const k = seg(lt, 0.1, 1.0, E.inOut); arrow.position.x = K.lerp(-0.7, 0.9, k); arrow.position.y = up ? K.lerp(-0.2, 1.25, k) : K.lerp(1.2, -0.2, k);
           };
         } else if (action === 'time') {
           sub([{ pts: ell(0, 0, 1.15, 1.15, 48), fill: TXT }, { pts: ell(0, 0, 1.15, 1.15, 48), holes: [ell(0, 0, 0.96, 0.96, 44)], fill: ACC, cut: false },
@@ -686,7 +686,7 @@
               // the number on the card: the latest beat of this scene that says one counts up from when it is said
               let num = null, from = s0, k0 = 0.5;
               if (s.number && o.tpl === 'big_number') num = s.number;
-              for (const b of BEATS) if (b.si === o.i && b.number && b.t0 <= t) { num = b.number; from = b.t0; k0 = 0.1; }
+              for (const b of BEATS) if (b.si === o.i && b.number && b.t0 <= t) { num = b.number; from = b.numAt; k0 = 0; }
               const key = num ? num + '|' + String(countUp(num, seg(t - from, k0, k0 + 1, E.out))) : '';
               if (o.cardKey !== key && (num || o.cardKey)) { o.cardKey = key; const shown = key.split('|')[1]; o.cardTex.redraw((c, W, H) => drawCard(c, W, H, o.emph, num, num ? shown : undefined)); }
             }
@@ -703,6 +703,7 @@
             h.g.position.x = 0.05 * Math.sin(t * 0.9 + ph); h.g.position.y = h.y + lift + 0.08 * Math.sin(t * 1.7 + ph);
             h.g.rotation.z = (h.kind === 'bubble' ? 0.03 * Math.sin(t * 0.9 + ph) : 0.06 * Math.sin(t * 0.8 + ph)) + (1 - dropIn) * 0.15 * sd;
             if (h.p) h.p.animate(Math.max(0, t - sl.t0));
+            else { const nb = BEATS.find((b) => b.t0 > sl.t0 + 0.1 && b.t0 <= t && t < b.t0 + 0.8); h.g.rotation.y = nb ? TAU * seg(t, nb.t0, nb.t0 + 0.7, E.inOut) : 0; }   // a new phrase on the same subject: the card turns round once
             if (t >= sl.t0 - 0.2 && t < sl.t1) aimY = h.y;
           });
           // the actor: walks where the beat takes it, hops while it talks, and acts the beat out
@@ -723,13 +724,14 @@
             if (act === 'danger') x += 0.035 * Math.sin(t * 57);
             if (['grow', 'shrink', 'time', 'travel', 'build', 'look'].includes(act)) rot = 0.1 * Math.sin(t * 0.9) - 0.06 * Math.sign(x);
           }
-          dotG.position.x = x; dotG.position.y = y * sc; dotG.scale.setScalar(sc);
+          const scE = tplNow === 'mascot' ? K.lerp(sc, 0.8, easelUp(t)) : sc;   // a big mascot steps back when the easel comes up
+          dotG.position.x = x; dotG.position.y = y * scE; dotG.scale.setScalar(scE);
           const breath = act === 'sleep' && !moving ? 0.04 * Math.sin(t * 2) : 0;
           dotCard.scale.set(1 + 0.18 * sq - 0.05 * air + breath, 1 - 0.2 * sq + 0.07 * air + breath, 1); dotCard.rotation.z = rot;
           feet.forEach((f, i) => { const ph = gait + i * Math.PI; f.position.x = (i ? 1 : -1) * 0.42 + (moving ? (run ? 0.24 : 0.16) * Math.sin(ph) * dir : 0); f.position.y = 0.11 + (moving ? (run ? 0.22 : 0.13) * Math.max(0, Math.cos(ph)) : 0); f.rotation.z = moving ? -0.3 * Math.max(0, Math.cos(ph)) * dir : 0; });
           const blink = act === 'sleep' && !moving ? 0.1 : (t % 3.1) < 0.12 ? 0.1 : act === 'surprise' && lt < 1.2 ? 1.3 : 1; eyes.forEach((m) => { m.scale.y = blink; m.scale.x = blink > 1 ? 1.2 : 1; });
           const open = act === 'sleep' ? 0.05 : speaking(t) ? 0.35 + 0.65 * Math.abs(Math.sin(t * 22)) : 0.15; mouth.scale.set(1 - 0.25 * open, 0.3 + 0.9 * open, 1);
-          smallThings(t, bNow, { x, top: (y + 2.05) * sc, sc, moving: walking, dir });
+          smallThings(t, bNow, { x, top: (y + 2.05) * scE, sc: scE, moving: walking, dir });
 
           // ---- the lighting plot
           let wl = 0.4 * (1 - 0.45 * Math.max(...SC.map((s, i) => (i ? Math.sin(Math.PI * seg(t, s.start_s - 0.3, s.start_s + 0.7)) : 0)))), wc = washTint(t);
@@ -739,7 +741,7 @@
             const col = mood[0] ? rgb(mood[0]) : rgb(TINT(Math.floor(t * 3)));
             wc = mix3(wc, col, 0.75 * mk); wl *= K.lerp(1, mood[1], mk);
           }
-          const actor = [x, 1.0 * sc + 0.3, Z.actor];
+          const actor = [x, 1.0 * scE + 0.3, Z.actor];
           const up = easelUp(t);
           easelG.position.y = -6 * (1 - up); easelG.position.z = Z.easel;
           const iconAim = [0, aimY, Z.hang];

@@ -83,12 +83,17 @@ ICON_WORDS = {  # a word ending in "*" matches any word starting with it
 }
 
 
-def icon_for(text: str, default: str = "") -> str:
-    """The scene icon a phrase is about, or `default` when no word points to one."""
+def icon_ranking(text: str) -> list[str]:
+    """The scene icons a phrase is about, most mentioned first (empty when no word points to one)."""
     words = [_norm(w) for w in text.split()]
     sc = {k: sum(1 for w in words if w and any(_matches(w, x) for x in v.split())) for k, v in ICON_WORDS.items()}
-    best = max(sc, key=sc.get)
-    return best if sc[best] else default
+    return [k for k in sorted(sc, key=lambda k: -sc[k]) if sc[k]]
+
+
+def icon_for(text: str, default: str = "") -> str:
+    """The scene icon a phrase is about, or `default` when no word points to one."""
+    rank = icon_ranking(text)
+    return rank[0] if rank else default
 
 
 _PRIORITY = ("money", "walk", "run", "danger", "celebrate", "travel", "build", "grow", "shrink", "time", "idea",
@@ -98,6 +103,7 @@ BREAK_AFTER = re.compile(r"[.!?;:,—–)]['\"”’]?$")
 CONJ = {"and", "but", "so", "then", "because", "while", "when", "until", "which", "who", "where", "after", "before",
         "although", "though", "yet", "or", "if", "as"}
 MIN_WORDS, MAX_WORDS = 3, 10
+MIN_BEAT_S = 1.1  # a beat shorter than this is folded into the one before
 NUM = re.compile(r"[$£€]?\d(?:[\d,]*\d)?(?:\.\d+)?(?:\s*%|\s*(?:million|billion|trillion|thousand|hundred)\b)?", re.I)
 
 
@@ -162,6 +168,8 @@ def number_in(text: str) -> str:
         v = m.group(0).strip()
         if re.fullmatch(r"1\d{3}|20\d{2}", v):
             continue
+        if v[0].isdigit() and re.match(r"\s*dollars?\b", text[m.end():], re.I):
+            v = "$" + v  # "3 million dollars" shows as $3 million
         return v
     return ""
 
@@ -214,15 +222,24 @@ def time_beats(scene: dict, words: list[dict]) -> list[dict]:
         else:
             at = s0 + (s1 - s0) * acc / total
         bounds.append(min(s1 - 0.3, max(bounds[-1] + 0.6, at)))
+    spoken_at = lambda a, z, num: next((w["start"] for w in inside if a - 0.05 <= w["start"] < z  # noqa: E731
+                                        and re.sub(r"\D", "", w.get("word", ""))[:2] == re.sub(r"\D", "", num)[:2]), a)
     bounds.append(s1)
-    out, last_icon = [], ""
+    out, last_icon, run = [], "", 0
     for b, a, z in zip(beats, bounds, bounds[1:]):
-        if z - a < 0.3 and out:  # too short to show: fold it into the one before
+        if z - a < MIN_BEAT_S and out:  # too short to read: fold it into the one before
             out[-1]["end_s"] = round(z, 3)
             continue
-        out.append({"action": b.get("action", "talk"), "number": b.get("number") or "",
-                    "icon": icon_for(b.get("text", ""), last_icon), "start_s": round(a, 3), "end_s": round(z, 3)})
-        last_icon = out[-1]["icon"]  # a phrase with no topic word keeps the topic of the one before
+        rank = icon_ranking(b.get("text", ""))
+        icon = rank[0] if rank else last_icon  # a phrase with no topic word keeps the topic of the one before
+        run = run + 1 if icon == last_icon else 0
+        if run >= 2 and len(rank) > 1:  # the same icon a third time in a row: show the phrase's second subject
+            icon, run = rank[1], 0
+        num = b.get("number") or ""
+        out.append({"action": b.get("action", "talk"), "number": num, "icon": icon, "start_s": round(a, 3), "end_s": round(z, 3)})
+        if num:  # the count starts when the number is said, not when the phrase starts
+            out[-1]["number_s"] = round(spoken_at(a, z, num), 3)
+        last_icon = icon
     return out
 
 
