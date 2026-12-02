@@ -51,6 +51,26 @@ ANALYTICS_EVERY_S = 60 * 60
 ACTIVE = {"queued", "running", "retrying", "waiting"}
 
 state = {"last_discovery": 0.0, "last_analytics": 0.0, "events": []}
+STATE_FILE = OPS / "watchdog_state.json"
+SAVED = ("last_discovery", "last_analytics")  # kept across restarts: every start would otherwise run a topic search and a stats refresh
+
+
+def load_state():
+    """A watchdog that keeps crashing and being restarted (launchd does that) must not start a run on every start."""
+    try:
+        saved = json.loads(STATE_FILE.read_text(encoding="utf-8"))
+        for key in SAVED:
+            if 0 < float(saved.get(key, 0)) <= time.time():  # a time in the future is ignored
+                state[key] = float(saved[key])
+    except (OSError, ValueError, TypeError, AttributeError):
+        pass
+
+
+def save_state():
+    try:
+        STATE_FILE.write_text(json.dumps({k: state[k] for k in SAVED}), encoding="utf-8")
+    except OSError:
+        pass
 
 
 def log(msg):
@@ -331,14 +351,40 @@ def keep_videos_coming():
         return
     if time.time() - state["last_discovery"] >= DISCOVERY_EVERY_S and not runs_active("discovery"):
         state["last_discovery"] = time.time()
+        save_state()
         code, r = http("POST", f"{API}/pipeline-runs", {"kind": "discovery"})
         log(f"no ideas left; topic search started (run {r and r.get('id')})")
+
+
+BUDGET_RETRY_AFTER_S = 12 * 3600  # a run stopped by a budget is tried again this long after its latest refusal
+
+
+def retry_budget_blocks():
+    """A run stopped by a budget (YouTube's quota or upload limit, the paid-API cap) stays blocked until someone
+    retries it, and its video keeps the factory from making new ones. Those limits lift on their own, so try the
+    oldest blocked run again every 12 hours. One run at a time: if it is refused again the others would be too,
+    and a refused YouTube upload can still use up quota."""
+    blocked = []
+    for r in items(http("GET", f"{API}/pipeline-runs?kind=production&status=blocked")[1]):
+        ex = next((s for s in r.get("stages") or [] if s.get("status") == "budget_exceeded" and s.get("finished_at")), None)
+        if ex:
+            when = dt.datetime.fromisoformat(str(ex["finished_at"]))
+            blocked.append((r["id"], ex["id"], when if when.tzinfo else when.replace(tzinfo=dt.timezone.utc)))
+    if not blocked:
+        return
+    if dt.datetime.now(dt.timezone.utc) - max(t for _, _, t in blocked) < dt.timedelta(seconds=BUDGET_RETRY_AFTER_S):
+        return  # the latest refusal is recent
+    run_id, exec_id, _ = min(blocked)
+    code, _ = http("POST", f"{API}/executions/{exec_id}/retry")
+    log(f"run {run_id} was stopped by a budget; trying it again" if code < 300
+        else f"could not retry run {run_id} ({code})")
 
 
 def refresh_stats():
     if time.time() - state["last_analytics"] < ANALYTICS_EVERY_S or runs_active("analytics"):
         return
     state["last_analytics"] = time.time()
+    save_state()
     code, r = http("POST", f"{API}/pipeline-runs", {"kind": "analytics"})
     log(f"stats refresh started (run {r and r.get('id')})" if code < 300 else f"stats refresh failed to start ({code})")
 
@@ -416,6 +462,7 @@ def check_once():
                 ensure_ollama_reachable()
                 ensure_render_worker()
                 check_failures()
+                retry_budget_blocks()
                 keep_videos_coming()
                 refresh_stats()
             else:
@@ -478,6 +525,7 @@ def main():
     OPS.mkdir(exist_ok=True)
     if a.install:
         sys.exit(install())
+    load_state()
     log(f"watchdog started (target {TARGET}, every {CHECK_EVERY_S}s)")
     while True:
         check_once()
