@@ -35,7 +35,7 @@ class BudgetExceeded(AgentError):
 
 
 class WaitForExternal(AgentError):
-    """Work is being done outside the worker (e.g. the Blender renderer). Check again later; this is not a failed attempt."""
+    """Work is being done outside the worker (e.g. the 3D renderer). Check again later; this is not a failed attempt."""
 
     def __init__(self, message: str, retry_in: int = 1800):
         super().__init__(message)
