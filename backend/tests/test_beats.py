@@ -33,7 +33,8 @@ def test_beats_are_timed_from_the_words():
     assert [b["action"] for b in tb] == ["walk", "money"]
     assert tb[0]["start_s"] == 1.0 and tb[-1]["end_s"] == 4.0 and tb[0]["end_s"] == tb[1]["start_s"]
     assert abs(tb[1]["start_s"] - (words[3]["start"] - 0.05)) < 1e-6
-    assert beats.time_beats({"start_s": 0, "end_s": 2}, words) == []
+    assert beats.time_beats({"start_s": 0, "end_s": 2}, [{"start": 0.5, "end": 0.8}]) == []
+    assert [b["action"] for b in beats.time_beats({"start_s": 1.0, "end_s": 4.0}, words)] == ["walk", "money"]  # old storyboard
 
 
 def test_director_plan_has_beats_and_jobs_carry_them():

@@ -206,9 +206,11 @@ def time_beats(scene: dict, words: list[dict]) -> list[dict]:
     storyboard planned from a scene summary), the beats are planned again from what is really said."""
     beats = scene.get("beats") or []
     s0, s1 = float(scene["start_s"]), float(scene["end_s"])
+    inside = [w for w in words if s0 <= w["start"] < s1]
+    if not beats and inside and all(w.get("word") for w in inside):  # a storyboard from before beats existed
+        beats = plan_beats(" ".join(w["word"] for w in inside))
     if not beats:
         return []
-    inside = [w for w in words if s0 <= w["start"] < s1]
     planned = sum(max(1, int(b.get("words") or 1)) for b in beats)
     if inside and all(w.get("word") for w in inside) and not 0.75 <= len(inside) / planned <= 1.34:
         beats = plan_beats(" ".join(w["word"] for w in inside))
