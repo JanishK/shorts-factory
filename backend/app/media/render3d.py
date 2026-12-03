@@ -22,9 +22,10 @@ from pathlib import Path
 from PIL import Image
 
 from app.media import render
+from app.media.beats import fill_icons, time_beats
 from app.media.identity import H, PALETTES, W
 
-JOB_VERSION = 1
+JOB_VERSION = 2  # v2: scenes carry timed beats (an action per spoken phrase)
 FPS_3D = 30
 SCENE_KEYS = ("template", "emphasis", "number", "icon", "camera", "transition", "start_s", "end_s")
 X264 = ["-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p", "-r", str(FPS_3D)]
@@ -38,11 +39,13 @@ def dirs(media_root: str | Path) -> tuple[Path, Path]:
 def build_job(style: str, scenes: list[dict], words: list[dict], duration_s: float) -> dict:
     p = PALETTES[style]
     hexc = lambda c: "#%02x%02x%02x" % c  # noqa: E731
+    timed = [{**{k: s.get(k) for k in SCENE_KEYS}, "beats": time_beats(s, words)} for s in scenes]
+    fill_icons(timed)
     return {
         "version": JOB_VERSION, "style": style, "fps": FPS_3D, "width": W, "height": H,
         "duration_s": round(max(duration_s, scenes[-1]["end_s"]), 2),
         "palette": {k: hexc(getattr(p, k)) for k in p.__dataclass_fields__},
-        "scenes": [{k: s.get(k) for k in SCENE_KEYS} for s in scenes],
+        "scenes": timed,
         # only start/end matter to the renderer (mouth movement); the text is not needed there
         "words": [{"start": round(w["start"], 3), "end": round(w["end"], 3)} for w in words],
     }

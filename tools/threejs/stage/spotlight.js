@@ -13,7 +13,7 @@
       const add = (geo, mat, pos, parent = scene, cast = true) => { const m = new THREE.Mesh(geo, mat); if (pos) m.position.set(pos[0], pos[1], pos[2]); m.castShadow = cast; m.receiveShadow = true; parent.add(m); return m; };
       // the stage (world units: the opening is 5.6 wide and tall, for a vertical picture)
       const CURTAIN_Z = 0.15, CURTAIN_TOP = 14, WING_X = 4.6, OPEN_X = 2.8, HEM_Y = 9.0, BACK_Z = -4.4;
-      const Z = { sky: -3.0, far: -2.5, wind: -2.3, wall: -2.1, hang: -1.9, mid: -1.85, men: -1.6, frame: -1.45, bench: -1.3, flyer: -1.2, front: -0.8, easel: 0.75 };
+      const Z = { sky: -3.0, far: -2.5, wind: -2.3, wall: -2.1, hang: -1.9, mid: -1.85, men: -1.6, actor: -0.5, frame: -1.45, bench: -1.3, flyer: -1.2, front: -0.8, easel: 0.75 };
       // ------------------------------------------------------------ two things every beam needs to know about the scene
       const HAZE_GAIN = 0.4;   // how thick the air is: one number for all beams
       const gateU = { value: new THREE.Vector3(CURTAIN_Z, OPEN_X, HEM_Y) };   // the proscenium: z of the curtain line, half width of the opening, height of the valance hem
@@ -237,7 +237,7 @@
       add(new THREE.PlaneGeometry(40, 14), drape, [0, 7, BACK_Z], scene, false);
       const wood = new THREE.MeshStandardMaterial({ color: '#7a5330', roughness: 0.7 }), steel = new THREE.MeshStandardMaterial({ color: '#8a8d93', roughness: 0.45, metalness: 0.6 });
       const groove = new THREE.MeshBasicMaterial({ color: '#070504' });
-      for (const z of [Z.far, Z.wall, Z.mid, Z.men, Z.bench, Z.front]) { const m = add(new THREE.PlaneGeometry(16, 0.045).rotateX(-Math.PI / 2), groove, [0, 0.006, z], scene, false); m.receiveShadow = false; }
+      for (const z of [Z.far, Z.wall, Z.mid, Z.men, Z.bench, Z.front, Z.actor]) { const m = add(new THREE.PlaneGeometry(16, 0.045).rotateX(-Math.PI / 2), groove, [0, 0.006, z], scene, false); m.receiveShadow = false; }
 
       // ------------------------------------------------------------ CUT-OUTS: everything on the stage is a painted card
       // A piece of art is a list of items in card units (y up, origin at the foot):
@@ -377,7 +377,6 @@
       // ------------------------------------------------------------ ART: the mascot, Dot (drawn at height ~1.9, feet at y=0)
       function dotArt() {
         const body = PAL.mascot, it = [];
-        for (const s of [-1, 1]) it.push({ pts: ell(s * 0.42, 0.06, 0.3, 0.12, 16), fill: darken(body, 0.35) });                // feet
         for (const s of [-1, 1]) it.push({ pts: limb(s * 0.86, 1.0, s * 1.1, 0.62, 0.13, 0.15), fill: body });               // arms
         it.push({ pts: hull([...ell(0, 0.95, 0.9, 0.88, 48)]), fill: body });
         it.push({ pts: ell(-0.4, 1.4, 0.22, 0.12, 14, 0, TAU), fill: lighten(body, 0.45), cut: false, ink: 0 });
@@ -410,14 +409,15 @@
       // ------------------------------------------------------------ the easel at the front, and the actor
       const easelG = new THREE.Group(); easelG.position.set(0, 0, Z.easel); easelG.rotation.x = EASEL_TILT(); scene.add(easelG);
       function EASEL_TILT() { return -0.08; }
-      for (const sx of [-1, 1]) { const leg = add(K.roundedBox(0.08, 3.5, 0.05, 0.012, 2), wood, [sx * 2.1, 1.75, -0.08], easelG); leg.rotation.z = -sx * 0.04; }
-      add(K.roundedBox(4.9, 0.06, 0.16, 0.012, 2), wood, [0, 2.4, 0.04], easelG);
+      for (const sx of [-1, 1]) { const leg = add(K.roundedBox(0.08, 3.9, 0.05, 0.012, 2), wood, [sx * 2.1, 1.95, -0.08], easelG); leg.rotation.z = -sx * 0.04; }
+      add(K.roundedBox(4.9, 0.06, 0.16, 0.012, 2), wood, [0, 2.8, 0.04], easelG);
       const dotCard = cutout(dotArt(), { res: 150, seed: 3, thick: 0.05 });
-      const dotG = onSlot(dotCard, Z.men, -1, 1.3);
+      const dotG = onSlot(dotCard, Z.actor, -1, 1.3);
       const eyes = [-1, 1].map((s) => { const e = cutout(eyeArt(), { res: 220, seed: 4, thick: 0.02, parent: dotCard }); e.position.set(s * 0.34, 1.12, 0.045); return e; });
       const mouth = cutout(mouthArt(), { res: 200, seed: 6, thick: 0.02, parent: dotCard }); mouth.position.set(0, 0.62, 0.045);
       // --- the cast of each scene
-      const EASEL = { w: 4.6, h: 1.9, y: 3.45, tilt: -0.08 }, CPX = 280;
+      const UP = (x) => x.replace(/[^\u0370-\u03ff]+/g, (m) => m.toUpperCase());   // capitals, but Greek letters stay as said (β, not Β)
+      const EASEL = { w: 4.6, h: 1.9, y: 3.85, tilt: -0.08 }, CPX = 280;
       const sceneObjs = SC.map((s, i) => {
         const tpl = s.template || 'icon', side = i % 2 ? -1 : 1, o = { s, i, tpl, side, all: [] };
         const back = cutout([{ draw: paintBack(i, 0) }, { pts: rect(-FW / 2, 0, FW / 2, FH) }], { res: 60, seed: 30 + i, thick: 0.04 }); back.position.z = Z.wall + (i % 2) * 0.03; o.back = back;
@@ -428,19 +428,19 @@
         if (!mascot) {
           const m = cutout(iconArt(s.icon || 'star'), { res: 120, seed: 90 + i, thick: 0.05 });
           o.iconScale = tpl === 'icon' ? 1.2 : big ? 0.8 : 1.05; m.scale.setScalar(o.iconScale);
-          o.iconY = big ? 6.9 : tpl === 'icon' ? 6.1 : 6.3;
-          o.icon = hung(m, Z.hang, [[-0.5, 1.3 * o.iconScale / 1.2 + 0.4], [0.5, 1.3 * o.iconScale / 1.2 + 0.4]]); o.all.push(o.icon);
+          o.iconY = (big ? 6.9 : tpl === 'icon' ? 6.1 : 6.3) + 0.4;   // clear of the easel card
+          o.icon = hung(m, Z.hang, [[-0.5, 1.3 * o.iconScale / 1.2 + 0.4], [0.5, 1.3 * o.iconScale / 1.2 + 0.4]]);
         } else {   // the speech card: a rounded card on rods with the line painted on it
           const emph = (s.emphasis || '').trim(), W = 4.6, H = 2.7, f = '500 100px "Oswald"';
-          const t = fitLines(emph.toUpperCase(), f, W - 0.7, H - 0.6, [0.62, 0.52, 0.44, 0.38, 0.32], 4);
+          const t = fitLines(UP(emph), f, W - 0.7, H - 0.6, [0.62, 0.52, 0.44, 0.38, 0.32], 4);
           const items = [{ pts: round(rect(-W / 2, -H / 2, W / 2, H / 2), 3), fill: '#f4ecd6' }, { pts: round(rect(-W / 2 + 0.12, -H / 2 + 0.12, W / 2 - 0.12, H / 2 - 0.12), 2), fill: '#f4ecd6', cut: false, ink: 0.01 },
             { draw: (c) => t.lines.forEach((l, k) => label(c, l, 0, (t.lines.length - 1) / 2 * t.size * 1.1 - k * t.size * 1.1, t.size, f, '#14110e')) }];
           const m = cutout(items, { res: 170, seed: 95 + i, thick: 0.05 });
-          o.bubble = hung(m, Z.hang, [[-1.4, H / 2], [1.4, H / 2]]); o.bubbleY = 5.6; o.all.push(o.bubble);
+          o.bubble = hung(m, Z.hang, [[-1.4, H / 2], [1.4, H / 2]]); o.bubbleY = 5.9;
         }
-        // the easel card (not on the mascot scenes, where the words are in the speech card)
-        if (!mascot) {
-          const emph = (s.emphasis || '').trim(), numStr = s.number;
+        // the easel card (on mascot scenes the words are in the speech card, so the easel only comes up to show a number)
+        {
+          const emph = mascot ? '' : (s.emphasis || '').trim(), numStr = s.number; o.emph = emph;
           const tex = K.canvasTex(Math.round(EASEL.w * CPX), Math.round(EASEL.h * CPX), (c, Wd, Ht) => drawCard(c, Wd, Ht, emph, big ? numStr : null));
           const edgeMat = new THREE.MeshStandardMaterial({ color: '#d9cdb0', roughness: 0.9 }), backMat = new THREE.MeshStandardMaterial({ color: '#cbbd9c', roughness: 0.95 });
           const m = add(new THREE.BoxGeometry(EASEL.w, EASEL.h, 0.016), [edgeMat, edgeMat, edgeMat, edgeMat, new THREE.MeshStandardMaterial({ map: tex, roughness: 0.85 }), backMat], [0, EASEL.y, 0.04], easelG); m.userData.tex = tex; m.visible = false; o.card = m; o.cardTex = tex;
@@ -457,9 +457,9 @@
         if (number) {
           const f = '700 100px "Oswald"'; meas.font = f; const s = Math.min(1.25, (EASEL.w - 0.9) * 100 / meas.measureText(number).width);
           c.font = `700 ${s * px}px "Oswald"`; c.fillStyle = '#8f1d15'; c.fillText(shownNum == null ? number : shownNum, W / 2, H * (text ? 0.56 : 0.66));
-          if (text) { const t = fitLines(text.toUpperCase(), '500 100px "Oswald"', EASEL.w - 0.9, 0.5, [0.34, 0.3, 0.26, 0.22], 1); c.fillStyle = '#14110e'; c.font = `500 ${t.size * px}px "Oswald"`; c.fillText(t.lines[0] || '', W / 2, H * 0.84); }
+          if (text) { const t = fitLines(UP(text), '500 100px "Oswald"', EASEL.w - 0.9, 0.5, [0.34, 0.3, 0.26, 0.22], 1); c.fillStyle = '#14110e'; c.font = `500 ${t.size * px}px "Oswald"`; c.fillText(t.lines[0] || '', W / 2, H * 0.84); }
         } else if (text) {
-          const t = fitLines(text.toUpperCase(), '500 100px "Oswald"', EASEL.w - 0.8, EASEL.h - 0.5, [0.7, 0.6, 0.52, 0.44, 0.38, 0.32, 0.27], 3); c.font = `500 ${t.size * px}px "Oswald"`;
+          const t = fitLines(UP(text), '500 100px "Oswald"', EASEL.w - 0.8, EASEL.h - 0.5, [0.7, 0.6, 0.52, 0.44, 0.38, 0.32, 0.27], 3); c.font = `500 ${t.size * px}px "Oswald"`;
           t.lines.forEach((l, k) => c.fillText(l, W / 2, H / 2 + (k - (t.lines.length - 1) / 2) * t.size * 1.1 * px + t.size * px * 0.34));
         }
       }
@@ -475,6 +475,193 @@
       const sceneAt = (t) => { for (let i = 0; i < SC.length; i++) if (t < SC[i].end_s) return i; return SC.length - 1; };
       const mixHexRgb = (a, b, k) => mix3(rgb(a), rgb(b), k);
       const WARM = rgb('#ffe2bd');
+
+      // ------------------------------------------------------------ BEATS: what is on stage follows what the voice says
+      // Every scene comes cut into beats (a phrase each, about 2-4 s) with an action (walk, money, time, ...). Up in the
+      // flies hangs the beat's prop (or the scene's own icon while the narrator just talks), Dot acts it out on the floor, small
+      // things (coins, confetti, hearts, Zs...) fall or rise around it, and the lamps take the beat's mood.
+      const BEATS = [];
+      SC.forEach((s, i) => {
+        const bs = s.beats && s.beats.length ? s.beats : [{ action: 'talk', number: '', start_s: s.start_s, end_s: s.end_s }];
+        bs.forEach((b) => BEATS.push({ si: i, action: b.action || 'talk', number: b.number || '', icon: b.icon || '', numAt: b.number_s == null ? b.start_s : b.number_s, t0: b.start_s, t1: b.end_s }));
+      });
+      BEATS[0].t0 = 0; BEATS[BEATS.length - 1].t1 = Math.max(D, BEATS[BEATS.length - 1].t1);
+      const beatAt = (t) => { for (let k = 0; k < BEATS.length; k++) if (t < BEATS[k].t1) return k; return BEATS.length - 1; };
+      const GOLD = '#e8b730', GREEN = '#3bbf5a', RED = '#d8433b', PAPER = '#f4ecd6';
+      const sub = (art, parent, o = {}) => { const m = cutout(art, Object.assign({ res: 140, seed: 9, thick: 0.04, parent }, o)); return m; };
+      const quest = (sz, col) => [{ pts: ell(0, 0, sz * 0.62, sz * 0.62, 26), fill: col }, { draw: (c) => label(c, '?', 0, -sz * 0.04, sz * 1.05, '800 100px "Playfair Display"', DK) }];
+      const bang = (sz, col) => [{ pts: ell(0, 0, sz * 0.62, sz * 0.62, 26), fill: col }, { draw: (c) => label(c, '!', 0, -sz * 0.02, sz * 1.05, '800 100px "Playfair Display"', DK) }];
+
+      // ---- the props, one per action, built on first use and flown in on rods
+      function makeProp(action) {
+        const G = new THREE.Group(), P = { G, y: 6.75, rods: [[-0.6, 1.4], [0.6, 1.4]], animate: () => {} };
+        if (action === 'money') {
+          const bag = hull([...ell(0, -0.3, 1.0, 0.9, 40), [-0.62, 1.05], [0.62, 1.05], [-0.3, 0.62], [0.3, 0.62]]);
+          const m = sub([{ pts: bag, fill: '#c39a5a' }, { line: [[-0.5, 0.55], [0.5, 0.55]], w: 0.09, color: '#6b4a22' },
+            { draw: (c) => label(c, '$', 0, -0.32, 1.25, '800 100px "Playfair Display"', '#2f6d3a') },
+            ...[-0.75, 0.0, 0.75].map((x) => ({ pts: ell(x, -1.18, 0.3, 0.16, 20), fill: GOLD }))], G, { seed: 41 });
+          P.animate = (lt) => { const k = K.spring(lt - 0.25, 2.6, 0.35); m.scale.set(1 + 0.1 * (1 - k) * Math.sin(lt * 18), 1 + 0.12 * Math.sin(lt * 5) * Math.exp(-lt), 1); m.rotation.z = 0.06 * Math.sin(lt * 3); };
+        } else if (action === 'walk') {   // a signpost: the arms swing as if pointing the way
+          sub([{ pts: rect(-0.08, -1.25, 0.08, 1.1), fill: '#7a5330' }], G, { seed: 56 });
+          const arms = [[0.55, 1], [0.05, -1], [-0.45, 1]].map(([y, d], k) => { const m = sub([{ pts: [[-0.75, -0.2], [0.55, -0.2], [0.85, 0], [0.55, 0.2], [-0.75, 0.2]], fill: [PAPER, ACC, SEC][k] }, { line: [[-0.55, 0], [0.4, 0]], w: 0.05, color: DK }], G, { seed: 57 + k }); m.position.set(d * 0.55, y, 0.05); m.scale.x = d; return m; });
+          P.rods = [[-0.05, 1.1], [0.05, 1.1]];
+          P.animate = (lt) => arms.forEach((m, k) => { m.rotation.z = 0.12 * Math.sin(lt * 2.2 + k * 1.7) * Math.exp(-lt * 0.4); });
+        } else if (action === 'run') {   // a stopwatch whose hand races round
+          sub([{ pts: ell(0, 0, 1.0, 1.0, 44), fill: TXT }, { pts: ell(0, 0, 1.0, 1.0, 44), holes: [ell(0, 0, 0.84, 0.84, 40)], fill: SEC, cut: false }, { pts: rect(-0.16, 0.98, 0.16, 1.25), fill: SEC }, { pts: round(rect(-0.3, 1.22, 0.3, 1.4), 1), fill: SEC }], G, { seed: 59 });
+          const hand = sub([{ pts: rect(-0.035, -0.1, 0.035, 0.75), fill: RED, ink: 0 }], G, { seed: 60, thick: 0.03 }); hand.position.z = 0.05;
+          P.rods = [[-0.3, 1.4], [0.3, 1.4]];
+          P.animate = (lt) => { hand.rotation.z = -lt * 9; };
+        } else if (action === 'grow' || action === 'shrink') {
+          const up = action === 'grow';
+          sub([{ pts: strip([[-1.25, 1.25], [-1.25, -1.05], [1.35, -1.05]], 0.09), fill: DK }], G, { seed: 42 });
+          const bars = [0, 1, 2, 3].map((i) => { const b = sub([{ pts: rect(-0.21, 0, 0.21, 1), fill: i % 2 ? SEC : ACC }], G, { seed: 43 + i, res: 90 }); b.position.set(-0.8 + 0.6 * i, -1.0, 0.03); return b; });
+          const arrow = sub([{ pts: [[0, 0.5], [0.4, 0.05], [0.15, 0.05], [0.15, -0.5], [-0.15, -0.5], [-0.15, 0.05], [-0.4, 0.05]], fill: up ? GREEN : RED }], G, { seed: 47 });
+          arrow.position.z = 0.08; if (!up) arrow.rotation.z = Math.PI;
+          const from = up ? [0.15, 0.15, 0.15, 0.15] : [2.05, 1.85, 1.95, 2.0], to = up ? [0.55, 0.95, 1.45, 2.05] : [1.6, 1.0, 0.5, 0.15];
+          P.animate = (lt) => {
+            bars.forEach((b, i) => { b.scale.y = K.lerp(from[i], to[i], seg(lt, 0.1 + 0.1 * i, 0.55 + 0.1 * i, up ? E.outBack : E.outBounce)); });
+            const k = seg(lt, 0.1, 1.0, E.inOut); arrow.position.x = K.lerp(-0.7, 0.9, k); arrow.position.y = up ? K.lerp(-0.2, 1.25, k) : K.lerp(1.2, -0.2, k);
+          };
+        } else if (action === 'time') {
+          sub([{ pts: ell(0, 0, 1.15, 1.15, 48), fill: TXT }, { pts: ell(0, 0, 1.15, 1.15, 48), holes: [ell(0, 0, 0.96, 0.96, 44)], fill: ACC, cut: false },
+            ...Array.from({ length: 12 }, (_, k) => { const a = k * Math.PI / 6; return { line: [[0.78 * Math.cos(a), 0.78 * Math.sin(a)], [0.9 * Math.cos(a), 0.9 * Math.sin(a)]], w: 0.05, color: DK }; })], G, { seed: 48 });
+          const hand = (len, w, seed) => { const m = sub([{ pts: round(rect(-w, -0.12, w, len), 1), fill: DK, ink: 0 }], G, { seed, thick: 0.03 }); m.position.z = 0.05; return m; };
+          const mn = hand(0.8, 0.04, 49), hr = hand(0.52, 0.065, 50);
+          const cap = sub([{ pts: ell(0, 0, 0.1, 0.1, 14), fill: ACC }], G, { seed: 51, thick: 0.03 }); cap.position.z = 0.08;
+          P.animate = (lt) => { mn.rotation.z = -lt * 5.5; hr.rotation.z = -0.9 - lt * 0.46; };
+        } else if (action === 'think') {
+          const cloud = Array.from({ length: 90 }, (_, k) => { const a = TAU * k / 90, r = 1 + 0.09 * Math.abs(Math.sin(a * 4.5)); return [1.3 * r * Math.cos(a), 0.92 * r * Math.sin(a)]; });
+          const m = sub([{ pts: cloud, fill: PAPER }, { pts: ell(-1.15, -1.05, 0.22, 0.18, 16), fill: PAPER }, { pts: ell(-1.5, -1.42, 0.12, 0.1, 12), fill: PAPER },
+            { draw: (c) => label(c, '?', 0, -0.05, 1.5, '800 100px "Playfair Display"', DK) }], G, { seed: 52 });
+          P.animate = (lt) => { m.scale.setScalar(1 + 0.04 * Math.sin(lt * 2.4)); m.rotation.z = 0.05 * Math.sin(lt * 1.3); };
+        } else if (action === 'idea') {
+          const glass = sub([{ pts: hull([...ell(0, 0.3, 0.85, 0.85, 40), [-0.36, -0.55], [0.36, -0.55]]), fill: '#fff1a8' },
+            { line: [[-0.2, -0.5], [-0.2, 0.1], [-0.08, 0.3], [0.04, 0.1], [0.16, 0.3], [0.2, 0.1], [0.2, -0.5]], w: 0.035, color: '#8a6a1a' }], G, { seed: 53 });
+          sub([{ pts: rect(-0.36, -1.05, 0.36, -0.55), fill: '#9a9ca3' }, { line: [[-0.36, -0.72], [0.36, -0.72]], w: 0.03, color: DK }, { line: [[-0.36, -0.88], [0.36, -0.88]], w: 0.03, color: DK }], G, { seed: 54 });
+          const rays = sub(Array.from({ length: 9 }, (_, k) => { const a = Math.PI * (0.05 + 0.9 * k / 8); return { pts: strip([[1.05 * Math.cos(a), 0.3 + 1.05 * Math.sin(a)], [1.45 * Math.cos(a), 0.3 + 1.45 * Math.sin(a)]], 0.09), fill: GOLD }; }), G, { seed: 55 });
+          glass.material.emissive = new THREE.Color('#ffd76a');
+          P.animate = (lt) => { const on = seg(lt, 0.35, 0.5) * (lt < 0.8 ? (Math.sin(lt * 60) > 0 ? 1 : 0.4) : 1); glass.material.emissiveIntensity = 2.2 * on; rays.scale.setScalar(0.6 + 0.4 * on + 0.06 * Math.sin(lt * 7)); rays.visible = on > 0.1; };
+        } else if (action === 'travel') {
+          const tex = K.canvasTex(512, 256, (c, w, h) => { c.fillStyle = '#3a7bd5'; c.fillRect(0, 0, w, h); const r = K.rng(61);
+            for (let n = 0; n < 9; n++) { const cx = r.range(0, w), cy = r.range(h * 0.2, h * 0.8); c.fillStyle = r.chance(0.3) ? '#d8c27a' : '#5cb85c'; for (let m = 0; m < 7; m++) { c.beginPath(); c.ellipse(cx + r.range(-40, 40), cy + r.range(-25, 25), r.range(12, 38), r.range(10, 26), 0, 0, TAU); c.fill(); } }
+            c.fillStyle = '#f4f4f4'; c.fillRect(0, 0, w, 14); c.fillRect(0, h - 14, w, 14); });
+          const globe = add(new THREE.SphereGeometry(0.95, 48, 32), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.55 }), [0, 0, 0], G); globe.rotation.z = 0.35;
+          const plane = sub([{ pts: [[0.42, 0], [0.2, 0.06], [-0.05, 0.32], [-0.14, 0.32], [-0.02, 0.06], [-0.3, 0.05], [-0.4, 0.17], [-0.46, 0.17], [-0.4, 0], [-0.46, -0.17], [-0.4, -0.17], [-0.3, -0.05], [-0.02, -0.06], [-0.14, -0.32], [-0.05, -0.32], [0.2, -0.06]], fill: '#ffffff' }], G, { seed: 62, thick: 0.03 });
+          P.rods = [[-0.3, 0.9], [0.3, 0.9]];
+          P.animate = (lt) => { globe.rotation.y = lt * 0.9; const a = lt * 1.9, x = 1.45 * Math.cos(a), y = 0.25 + 0.4 * Math.sin(a), z = 0.7 * Math.sin(a);
+            plane.position.set(x, y, z); plane.rotation.z = Math.atan2(0.4 * Math.cos(a), -1.45 * Math.sin(a)); plane.scale.y = Math.cos(a) < 0 ? -1 : 1; };
+        } else if (action === 'surprise') {
+          const m = sub([{ pts: Array.from({ length: 28 }, (_, k) => { const r = k % 2 ? 0.78 : 1.3, a = Math.PI / 2 + k * Math.PI / 14; return [r * Math.cos(a), r * Math.sin(a)]; }), fill: ACC },
+            { draw: (c) => label(c, '!', 0, 0, 1.5, '800 100px "Playfair Display"', DK) }], G, { seed: 63 });
+          P.animate = (lt) => { m.scale.setScalar(0.4 + 0.6 * K.spring(lt - 0.1, 2.8, 0.3)); m.rotation.z = 0.12 * Math.sin(lt * 2); };
+        } else if (action === 'celebrate') {
+          const m = sub([{ pts: hull([[-0.9, 1.1], [0.9, 1.1], ...ell(0, 0.35, 0.82, 0.8, 30, Math.PI, TAU)]), fill: GOLD }, { pts: rect(-0.14, -0.75, 0.14, -0.4), fill: darken(GOLD, 0.15) },
+            { pts: round(rect(-0.62, -1.1, 0.62, -0.72), 1), fill: '#6b4a22' },
+            ...[-1, 1].map((s) => ({ pts: ell(s * 0.95, 0.7, 0.36, 0.32, 24), holes: [ell(s * 0.95, 0.7, 0.22, 0.18, 20)], fill: GOLD })),
+            { pts: Array.from({ length: 10 }, (_, i) => { const r = i % 2 ? 0.14 : 0.32, a = Math.PI / 2 + i * Math.PI / 5; return [r * Math.cos(a), 0.45 + r * Math.sin(a)]; }), fill: '#fff6d0', cut: false }], G, { seed: 64 });
+          m.material.emissive = new THREE.Color(GOLD);
+          P.animate = (lt) => { m.material.emissiveIntensity = 0.25 + 0.25 * Math.max(0, Math.sin(lt * 4)); m.rotation.z = 0.05 * Math.sin(lt * 2.2); m.scale.setScalar(0.85 + 0.15 * K.spring(lt, 2.4, 0.35)); };
+        } else if (action === 'danger') {
+          const tri = [[0, 1.2], [1.25, -0.95], [-1.25, -0.95]];
+          const m = sub([{ pts: round(tri, 1), fill: '#f2c230' }, { pts: round([[0, 0.88], [0.95, -0.78], [-0.95, -0.78]], 1), fill: '#f2c230', cut: false, ink: 0.05 },
+            { draw: (c) => label(c, '!', 0, -0.12, 1.3, '800 100px "Playfair Display"', DK) }], G, { seed: 65 });
+          P.animate = (lt) => { m.rotation.z = 0.08 * Math.sin(lt * 9) * Math.exp(-lt * 0.6); m.scale.setScalar(1 + 0.05 * Math.max(0, Math.sin(lt * 8))); };
+        } else if (action === 'sleep') {
+          const phi = Math.atan2(0.25, 0.5), outer = [], inner = [];
+          for (let k = 0; k <= 120; k++) { const a = phi + TAU * k / 120, p = [Math.cos(a), Math.sin(a)]; if (Math.hypot(p[0] - 0.5, p[1] - 0.25) > 0.85) outer.push(p); }
+          for (let k = 120; k >= 0; k--) { const a = phi + TAU * k / 120, p = [0.5 + 0.85 * Math.cos(a), 0.25 + 0.85 * Math.sin(a)]; if (Math.hypot(p[0], p[1]) < 1) inner.push(p); }
+          const m = sub([{ pts: outer.concat(inner), fill: '#f3e6a1' }], G, { seed: 66 }); m.material.emissive = new THREE.Color('#f3e6a1'); m.material.emissiveIntensity = 0.35;
+          P.animate = (lt) => { m.rotation.z = 0.15 + 0.06 * Math.sin(lt * 1.2); };
+        } else if (action === 'build') {
+          sub([{ pts: rect(-1.25, -1.17, 1.25, -1.07), fill: '#7a5330' }], G, { seed: 67 });
+          const spots = [[-0.74, -0.88], [0, -0.88], [0.74, -0.88], [-0.37, -0.5], [0.37, -0.5], [0, -0.12]];
+          const bricks = spots.map((p, k) => { const b = sub([{ pts: rect(-0.35, -0.18, 0.35, 0.18), fill: k % 2 ? '#b5523b' : '#a64a35' }, { line: [[-0.2, 0.06], [0.1, 0.06]], w: 0.02, color: '#7a2f20' }], G, { seed: 68 + k, res: 100 }); b.userData.p = p; return b; });
+          P.rods = [[-1.15, -1.07], [1.15, -1.07]]; P.y = 7.3; G.scale.setScalar(1.25);
+          P.animate = (lt) => bricks.forEach((b, k) => { const u = seg(lt, 0.15 + 0.3 * k, 0.65 + 0.3 * k, E.outBounce); b.visible = lt > 0.15 + 0.3 * k; b.position.set(b.userData.p[0], b.userData.p[1] + (1 - u) * 2.6, 0.02); });
+        } else if (action === 'love') {
+          const m = sub(iconArt('heart'), G, { seed: 70 });
+          P.animate = (lt) => { const beat = Math.pow(Math.abs(Math.sin(lt * 3.2)), 8); m.scale.setScalar(1 + 0.12 * beat); };
+        } else if (action === 'look') {
+          const glass = add(new THREE.CircleGeometry(0.6, 40), new THREE.MeshStandardMaterial({ color: '#cfe8ff', transparent: true, opacity: 0.28, roughness: 0.1 }), [0, 0.25, 0], G, false);
+          const m = sub([{ pts: ell(0, 0.25, 0.74, 0.74, 44), holes: [ell(0, 0.25, 0.58, 0.58, 40)], fill: '#3a3f4a' }, { pts: limb(0.48, -0.25, 1.15, -1.05, 0.12, 0.15), fill: '#7a5330' }], G, { seed: 71 });
+          P.rods = [[-0.5, 1.0], [0.5, 1.0]];
+          P.animate = (lt) => { const x = 1.0 * Math.sin(lt * 1.5); m.position.x = glass.position.x = x; m.rotation.z = glass.rotation.z = 0.12 * Math.sin(lt * 1.5 + 1); };
+        } else return null;
+        P.g = hung(G, Z.hang, P.rods); P.g.visible = false;
+        return P;
+      }
+      const PROPS = {}, OWN = new Set(['talk']);
+      const propFor = (a) => { if (OWN.has(a)) return null; if (!(a in PROPS)) PROPS[a] = makeProp(a); return PROPS[a]; };
+      // what hangs up top during each beat: the action's prop, or the scene's own icon / speech card
+      sceneObjs.forEach((o) => { o.hanger = o.icon ? { g: o.icon, y: o.iconY, kind: 'icon', o, slots: [] } : { g: o.bubble, y: o.bubbleY, kind: 'bubble', o, slots: [] }; });
+      const HANGERS = sceneObjs.map((o) => o.hanger), SLOTS = [];
+      // a talk beat about something else than the scene's icon shows that subject's icon (cells -> atom, blood -> heart...)
+      const ICONH = {};
+      const iconHanger = (name) => ICONH[name] ||= (() => { const m = cutout(iconArt(name), { res: 120, seed: 140 + name.length, thick: 0.05 }); m.scale.setScalar(1.1); const g = hung(m, Z.hang, [[-0.5, 1.6], [0.5, 1.6]]); g.visible = false; return { g, y: 6.75, kind: 'icon', slots: [] }; })();
+      BEATS.forEach((b) => {
+        const o = sceneObjs[b.si], p = propFor(b.action);
+        let h = p ? (p.hanger ||= { g: p.g, y: p.y, kind: 'prop', p, slots: [] }) : o.hanger;
+        if (!p && o.icon && b.icon && b.icon !== (SC[b.si].icon || 'star')) h = iconHanger(b.icon);
+        if (!HANGERS.includes(h)) HANGERS.push(h);
+        const last = SLOTS[SLOTS.length - 1];
+        if (last && last.h === h) { last.t1 = b.t1; return; }
+        const sl = { h, t0: b.t0, t1: b.t1 }; SLOTS.push(sl); h.slots.push(sl); b.slot = sl;
+      });
+      SLOTS[0].first = true; SLOTS[SLOTS.length - 1].last = true;
+      HANGERS.forEach((h) => { h.g.visible = false; });
+
+      // ---- small things around the actor: [count, art, seed]
+      const crowd = (n, art, seed, o = {}) => { const base = cutout(art, { res: o.res || 110, seed, thick: o.thick || 0.03 }); base.visible = false;
+        return Array.from({ length: n }, (_, k) => { const m = base.clone(); m.visible = false; scene.add(m); const r = K.rng(seed * 31 + k); return { m, a: r(), b: r(), c: r(), d: r() }; }); };
+      const SWARM = {
+        coin: crowd(16, [{ pts: ell(0, 0, 0.2, 0.2, 22), fill: GOLD }, { pts: ell(0, 0, 0.14, 0.14, 18), fill: lighten(GOLD, 0.25), cut: false, ink: 0.008 }, { draw: (c) => label(c, '$', 0, -0.01, 0.2, '800 100px "Playfair Display"', '#8a6410') }], 81, { thick: 0.04 }),
+        heart: crowd(8, [{ pts: Array.from({ length: 40 }, (_, i) => { const a = TAU * i / 40; return [0.2 * 16 * Math.sin(a) ** 3 / 17, 0.2 * (13 * Math.cos(a) - 5 * Math.cos(2 * a) - 2 * Math.cos(3 * a) - Math.cos(4 * a)) / 17]; }), fill: SEC }], 82),
+        z: crowd(3, [{ draw: (c) => label(c, 'Z', 0, 0, 0.5, '800 100px "Playfair Display"', '#e8eefc') }, { pts: [[-0.17, 0.2], [0.17, 0.2], [0.17, 0.12], [-0.05, -0.12], [0.17, -0.12], [0.17, -0.2], [-0.17, -0.2], [-0.17, -0.12], [0.05, 0.12], [-0.17, 0.12]], fill: '#e8eefc' }], 83),
+        q: crowd(3, quest(0.5, PAPER), 84), bang: crowd(2, bang(0.55, '#f2c230'), 85),
+        puff: crowd(6, [{ pts: round(ell(0, 0, 0.22, 0.16, 10), 1), fill: '#d9cbb0', ink: 0 }], 86),
+      };
+      const confetti = Array.from({ length: 42 }, (_, k) => { const r = K.rng(900 + k), m = add(new THREE.PlaneGeometry(0.09, 0.15), new THREE.MeshStandardMaterial({ color: [ACC, SEC, GOLD, '#ffffff', RED][k % 5], roughness: 0.6, side: THREE.DoubleSide }), [0, 0, 0], scene, false); m.visible = false; return { m, a: r(), b: r(), c: r(), d: r() }; });
+      const allSmall = [...Object.values(SWARM).flat(), ...confetti];
+      // rain/rise helper: item i of a stream that keeps going during [t0, t1] (period P seconds, nothing new starts after t1)
+      const life = (t, t0, t1, P, off) => { const ph = t - t0 - off * P; if (ph < 0) return -1; const n = Math.floor(ph / P); return t0 + off * P + n * P > t1 ? -1 : (ph % P) / P; };
+      function smallThings(t, b, dot) {
+        allSmall.forEach((s) => { s.m.visible = false; });
+        // a stream keeps going until it has run its course, even into the next beat
+        for (const k of [beatAt(t) - 1, beatAt(t)]) {
+          const bb = BEATS[k]; if (!bb) continue;
+          const { t0, t1, action } = bb;
+          if (action === 'money') SWARM.coin.forEach((s, i) => { const u = life(t, t0, t1, 2.2, s.a); if (u < 0) return; s.m.visible = true; s.m.position.set(-2.5 + 5 * ((i + 0.5) / 16) + 0.3 * (s.b - 0.5), 10 - 10.5 * u, -1.2 + 1.6 * s.c); s.m.rotation.set(0, (t * (3 + 4 * s.d)) + s.a * 6, 0.3 * (s.b - 0.5)); });
+          if (action === 'celebrate') confetti.forEach((s, i) => { const u = life(t, t0, t1, 3.2, s.a); if (u < 0) return; s.m.visible = true; s.m.position.set(-2.6 + 5.2 * ((i + 0.5) / 42) + 0.4 * Math.sin(t * 2 + s.b * 9), 10 - 10.5 * u, -1.3 + 1.8 * s.c); s.m.rotation.set(t * (2 + 3 * s.d), t * (1.5 + 2 * s.b), t * 2 * s.c); });
+          if (action === 'love') SWARM.heart.forEach((s) => { const u = life(t, t0, t1, 2.0, s.a); if (u < 0) return; s.m.visible = true; s.m.position.set(dot.x + 1.4 * (s.b - 0.5) + 0.15 * Math.sin(t * 3 + s.c * 9), dot.top + 2.4 * u, Z.actor + 0.3); s.m.scale.setScalar(Math.sin(Math.PI * u) * (0.8 + 0.5 * s.d)); });
+          if (action === 'sleep') SWARM.z.forEach((s, i) => { const u = life(t, t0, t1, 2.1, i / 3); if (u < 0) return; s.m.visible = true; s.m.position.set(dot.x + 0.3 + 0.9 * u, dot.top + 0.1 + 1.6 * u, Z.actor + 0.3); s.m.scale.setScalar(0.5 + 0.9 * u); s.m.rotation.z = 0.25 * Math.sin(t * 2 + i); });
+        }
+        if (b.action === 'think') SWARM.q.forEach((s, i) => { const lt = t - b.t0, k = seg(lt, 0.15 + 0.2 * i, 0.5 + 0.2 * i, E.outBack); if (k <= 0) return; s.m.visible = true; s.m.position.set(dot.x + (i - 1) * 0.55, dot.top + 0.35 + 0.15 * Math.sin(t * 2.5 + i * 2) + (i === 1 ? 0.25 : 0), Z.actor + 0.3); s.m.scale.setScalar(k * dot.sc); s.m.rotation.z = 0.2 * Math.sin(t * 1.7 + i); });
+        if (b.action === 'surprise' || b.action === 'danger') SWARM.bang.forEach((s, i) => { const lt = t - b.t0, k = seg(lt, 0.05 + 0.12 * i, 0.4 + 0.12 * i, E.outBack); if (k <= 0) return; s.m.visible = true; s.m.position.set(dot.x + (i ? 0.45 : -0.45), dot.top + 0.4 + (i ? 0.15 : 0), Z.actor + 0.3); s.m.scale.setScalar(k * dot.sc * (1 + 0.08 * Math.sin(t * 14 + i))); s.m.rotation.z = (i ? -0.25 : 0.25); });
+        if (b.action === 'run' && dot.moving) SWARM.puff.forEach((s, i) => { const u = ((t * 2.4 + i / 6) % 1); s.m.visible = true; s.m.position.set(dot.x - dot.dir * (0.4 + 1.0 * u), 0.15 + 0.35 * u, Z.actor + 0.15); s.m.scale.setScalar((1 - u) * (0.7 + 0.6 * s.a) * dot.sc + 0.01); });
+      }
+
+      // ---- the actor's blocking: where Dot goes in each beat (precomputed, so any frame can be drawn on its own)
+      const HOME = (tpl) => posesOf(tpl);
+      let atX = HOME(SC[0].template || 'icon')[0], talkSide = atX > 0 ? -1 : 1;
+      const BLOCK = BEATS.map((b) => {
+        const tpl = SC[b.si].template || 'icon', mas = tpl === 'mascot', home = HOME(tpl)[0], dur = b.t1 - b.t0, x0 = atX;
+        let x1 = x0, move = Math.min(0.9, dur * 0.5);
+        if (b.action === 'walk' || b.action === 'run') { x1 = (x0 > 0 ? -1 : 1) * (mas ? 1.7 : 2.0); move = b.action === 'run' ? Math.min(1.5, dur * 0.75) : Math.max(0.9, dur * 0.92); }
+        else if (b.action === 'talk') { x1 = mas ? home + 0.5 * talkSide : 1.55 * talkSide; talkSide = -talkSide; }
+        else x1 = mas ? home : (Math.abs(x0) < 0.9 ? -1.55 : Math.sign(x0) * 1.55);
+        if (Math.abs(x1 - x0) < 0.05) move = 0;
+        atX = x1; return { x0, x1, move };
+      });
+      const footArt = () => [{ pts: ell(0, 0, 0.3, 0.12, 16), fill: darken(PAL.mascot, 0.35) }];
+      const feet = [-1, 1].map((sd) => { const f = cutout(footArt(), { res: 160, seed: 7, thick: 0.04, parent: dotG }); f.position.set(sd * 0.42, 0.11, 0.04); return f; });
+      // when the easel is on stage: every non-mascot scene, and a mascot scene from a beat that says a number
+      const EASEL_ON = [];
+      SC.forEach((s) => { if ((s.template || 'icon') !== 'mascot') EASEL_ON.push([s.start_s, s.end_s]); });
+      BEATS.forEach((b) => { if (b.number && (SC[b.si].template || 'icon') === 'mascot') EASEL_ON.push([b.t0, SC[b.si].end_s]); });
+      EASEL_ON.sort((a, b) => a[0] - b[0]);
+      const EON = []; EASEL_ON.forEach((iv) => { const l = EON[EON.length - 1]; if (l && iv[0] <= l[1] + 0.8) l[1] = Math.max(l[1], iv[1]); else EON.push(iv.slice()); });
+      const easelUp = (t) => Math.max(0, ...EON.map(([a, b]) => (a <= 0.05 ? 1 : seg(t, a - 0.1, a + 0.45, E.out)) * (b >= D - 0.05 ? 1 : 1 - seg(t, b - 0.1, b + 0.45, E.in))));
+      const MOOD = { danger: ['#ff3a2a', 1.15], sleep: ['#3d55d6', 0.5], money: ['#ffc23a', 1.1], idea: ['#fff0b8', 1.2], celebrate: [null, 1.2], love: ['#ff6f9a', 1.0], travel: ['#7fc0ff', 1.0] };
 
       return {
         update(t) {
@@ -493,37 +680,77 @@
             const inK = first ? 1 : seg(t, s0 - 0.3, s0 + 0.7, E.outQuint), outK = last ? 0 : seg(t, s1 - 0.3, s1 + 0.7, E.in);
             const off = (1 - inK) * 9 * o.side - outK * 9 * o.side;
             o.back.position.x = off; o.far.position.x = off * 1.15; o.near.position.x = off * 1.3;
-            const dropIn = first ? 1 : seg(t, s0 + 0.12, s0 + 0.95, s.transition === 'pop' ? E.outBack : E.out), flyOut = last ? 0 : seg(t, s1 - 0.4, s1 + 0.25, E.in);
-            const lift = (1 - dropIn) * 7 + flyOut * 7;
-            if (o.icon) { o.icon.position.x = 0.05 * Math.sin(t * 0.9 + o.i); o.icon.position.y = o.iconY + lift + 0.08 * Math.sin(t * 1.7 + o.i); o.icon.rotation.z = 0.06 * Math.sin(t * 0.8 + o.i) + (1 - dropIn) * 0.15 * o.side; o.icon.visible = vis; }
-            if (o.bubble) { o.bubble.position.y = o.bubbleY + lift; o.bubble.rotation.z = 0.03 * Math.sin(t * 0.9 + o.i); }
             if (o.card) {
               const pulled = last ? 0 : 6.5 * seg(t, s1 - 0.35, s1 + 0.1, E.in), come = first ? 1 : seg(t, s0 + 0.1, s0 + 0.55, E.out);
               o.card.position.x = pulled; o.card.position.y = EASEL.y + (1 - come) * -0.6; o.card.visible = vis && come > 0.01;
-              if (s.number) { const k = seg(t - s0, 0.5, 1.5, E.out), key = String(countUp(s.number, k)); if (o.cardKey !== key) { o.cardKey = key; o.cardTex.redraw((c, W, H) => drawCard(c, W, H, (s.emphasis || '').trim(), s.number, key)); } }
+              // the number on the card: the latest beat of this scene that says one counts up from when it is said
+              let num = null, from = s0, k0 = 0.5;
+              if (s.number && o.tpl === 'big_number') num = s.number;
+              for (const b of BEATS) if (b.si === o.i && b.number && b.numAt <= t) {   // nothing shows before it is said
+                num = b.number; from = b.numAt; k0 = 0; }
+              const key = num ? num + '|' + String(countUp(num, seg(t - from, k0, k0 + 1, E.out))) : '';
+              if (o.cardKey !== key && (num || o.cardKey)) { o.cardKey = key; const shown = key.split('|')[1]; o.cardTex.redraw((c, W, H) => drawCard(c, W, H, o.emph, num, num ? shown : undefined)); }
             }
           });
-          // the actor: pushed along its slot between poses, hopping, blinking, talking
+          // up in the flies: the prop (or scene icon) of the beat being spoken, flown in and out on its rods
+          const kB = beatAt(t), bNow = BEATS[kB], lt = t - bNow.t0;
+          let aimY = 6.3;
+          HANGERS.forEach((h) => {
+            const sl = h.slots.find((x) => t > x.t0 - 0.8 && t < x.t1 + 0.3);
+            if (!sl) { h.g.visible = false; return; }
+            h.g.visible = true;
+            const dropIn = sl.first ? 1 : seg(t, sl.t0 - 0.15, sl.t0 + 0.6, E.outBack), flyOut = sl.last ? 0 : seg(t, sl.t1 - 0.3, sl.t1 + 0.25, E.in);
+            const lift = (1 - dropIn) * 7 + flyOut * 7, ph = h.o ? h.o.i : 2.5, sd = h.o ? h.o.side : 1;
+            h.g.position.x = 0.05 * Math.sin(t * 0.9 + ph); h.g.position.y = h.y + lift + 0.08 * Math.sin(t * 1.7 + ph);
+            h.g.rotation.z = (h.kind === 'bubble' ? 0.03 * Math.sin(t * 0.9 + ph) : 0.06 * Math.sin(t * 0.8 + ph)) + (1 - dropIn) * 0.15 * sd;
+            if (h.p) h.p.animate(Math.max(0, t - sl.t0));
+            else { const nb = BEATS.find((b) => b.t0 > sl.t0 + 0.1 && b.t0 <= t && t < b.t0 + 0.8); h.g.rotation.y = nb ? TAU * seg(t, nb.t0, nb.t0 + 0.7, E.inOut) : 0; }   // a new phrase on the same subject: the card turns round once
+            if (t >= sl.t0 - 0.2 && t < sl.t1) aimY = h.y;
+          });
+          // the actor: walks where the beat takes it, hops while it talks, and acts the beat out
           const tplPrev = iNow ? (SC[iNow - 1].template || 'icon') : tplNow, local = Math.max(0, t - sNow.start_s), e = E.outBack(K.clamp(local / 0.7));
-          const a = posesOf(tplPrev), b = posesOf(tplNow), x = K.lerp(a[0], b[0], e), sc = K.lerp(a[1], b[1], e);
-          const p = (t / 0.72) % 1, air = 4 * p * (1 - p), near = Math.min(p, 1 - p), sq = Math.exp(-((near / 0.07) ** 2));
-          dotG.position.x = x; dotG.position.y = 0.6 * air * sc; dotG.scale.setScalar(sc);
-          dotCard.scale.set(1 + 0.18 * sq - 0.05 * air, 1 - 0.2 * sq + 0.07 * air, 1); dotCard.rotation.z = 0.05 * Math.sin(t * 1.3) + 0.03 * Math.sin(TAU * 2.6 * t) * (1 - e) * 2;
-          const blink = (t % 3.1) < 0.12 ? 0.1 : 1; eyes.forEach((m) => (m.scale.y = blink));
-          const open = speaking(t) ? 0.35 + 0.65 * Math.abs(Math.sin(t * 22)) : 0.15; mouth.scale.set(1 - 0.25 * open, 0.3 + 0.9 * open, 1);
+          const sc = K.lerp(posesOf(tplPrev)[1], posesOf(tplNow)[1], e), blk = BLOCK[kB], act = bNow.action;
+          const mv = blk.move ? K.clamp(lt / blk.move) : 1, moving = blk.move > 0 && lt < blk.move, run = act === 'run' && moving;
+          const walking = (act === 'walk' || act === 'run') && moving, dir = Math.sign(blk.x1 - blk.x0) || 1;
+          let x = K.lerp(blk.x0, blk.x1, walking ? 0.5 - 0.5 * Math.cos(Math.PI * mv) : E.inOut(mv)), y = 0, rot = 0.05 * Math.sin(t * 1.3), sq = 0, air = 0;
+          const gait = lt * TAU * (run ? 2.6 : 1.6);
+          if (moving) { air = (run ? 0.2 : 0.07) * Math.abs(Math.sin(gait)); y = air; rot = -dir * (run ? 0.2 : 0.08); }
+          else {
+            const hop = { talk: 0.6, money: 0.85, celebrate: 1.0, love: 0.4, idea: 0.5, surprise: 0.4 }[act] || 0, rate = act === 'celebrate' ? 0.5 : 0.72;
+            const p = (t / rate) % 1; air = 4 * p * (1 - p); const near = Math.min(p, 1 - p); sq = hop ? Math.exp(-((near / 0.07) ** 2)) : 0;
+            y = hop * air;
+            if (act === 'surprise' && lt < 0.7) { y = 1.1 * Math.sin(Math.PI * K.clamp((lt - 0.05) / 0.6)); sq = 0; }
+            if (act === 'think') rot = 0.12 * Math.sin(t * 1.6);
+            if (act === 'sleep') rot = 0.2 + 0.02 * Math.sin(t * 1.4);
+            if (act === 'danger') x += 0.035 * Math.sin(t * 57);
+            if (['grow', 'shrink', 'time', 'travel', 'build', 'look'].includes(act)) rot = 0.1 * Math.sin(t * 0.9) - 0.06 * Math.sign(x);
+          }
+          const scE = tplNow === 'mascot' ? K.lerp(sc, 0.8, easelUp(t)) : sc;   // a big mascot steps back when the easel comes up
+          dotG.position.x = x; dotG.position.y = y * scE; dotG.scale.setScalar(scE);
+          const breath = act === 'sleep' && !moving ? 0.04 * Math.sin(t * 2) : 0;
+          dotCard.scale.set(1 + 0.18 * sq - 0.05 * air + breath, 1 - 0.2 * sq + 0.07 * air + breath, 1); dotCard.rotation.z = rot;
+          feet.forEach((f, i) => { const ph = gait + i * Math.PI; f.position.x = (i ? 1 : -1) * 0.42 + (moving ? (run ? 0.24 : 0.16) * Math.sin(ph) * dir : 0); f.position.y = 0.11 + (moving ? (run ? 0.22 : 0.13) * Math.max(0, Math.cos(ph)) : 0); f.rotation.z = moving ? -0.3 * Math.max(0, Math.cos(ph)) * dir : 0; });
+          const blink = act === 'sleep' && !moving ? 0.1 : (t % 3.1) < 0.12 ? 0.1 : act === 'surprise' && lt < 1.2 ? 1.3 : 1; eyes.forEach((m) => { m.scale.y = blink; m.scale.x = blink > 1 ? 1.2 : 1; });
+          const open = act === 'sleep' ? 0.05 : speaking(t) ? 0.35 + 0.65 * Math.abs(Math.sin(t * 22)) : 0.15; mouth.scale.set(1 - 0.25 * open, 0.3 + 0.9 * open, 1);
+          smallThings(t, bNow, { x, top: (y + 2.05) * scE, sc: scE, moving: walking, dir });
 
           // ---- the lighting plot
-          const wl = 0.4 * (1 - 0.45 * Math.max(...SC.map((s, i) => (i ? Math.sin(Math.PI * seg(t, s.start_s - 0.3, s.start_s + 0.7)) : 0)))), wc = washTint(t);
-          const actor = [x, 1.0 * sc + 0.3, Z.men];
-          const sNowT = sNow.start_s, mNow = tplNow === 'mascot', mPrev = tplPrev === 'mascot';
-          const easelDown = iNow === 0 ? (mNow ? 1 : 0) : mNow ? seg(t, sNowT, sNowT + 0.5, E.in) : mPrev ? 1 - seg(t, sNowT, sNowT + 0.5, E.out) : 0;
-          easelG.position.y = -6 * easelDown; easelG.position.z = Z.easel;
-          const iconAim = tplNow === 'mascot' ? [0, sceneObjs[iNow].bubbleY, Z.hang] : [0, sceneObjs[iNow].iconY, Z.hang];
+          let wl = 0.4 * (1 - 0.45 * Math.max(...SC.map((s, i) => (i ? Math.sin(Math.PI * seg(t, s.start_s - 0.3, s.start_s + 0.7)) : 0)))), wc = washTint(t);
+          const mood = MOOD[act];
+          if (mood) {   // the lamps take the beat's mood (red for danger, blue for sleep, gold for money...)
+            const mk = Math.min(seg(lt, 0, 0.5), 1 - seg(t, bNow.t1 - 0.35, bNow.t1)) * (act === 'danger' ? 0.55 + 0.45 * Math.sin(t * 7) : 1);
+            const col = mood[0] ? rgb(mood[0]) : rgb(TINT(Math.floor(t * 3)));
+            wc = mix3(wc, col, 0.75 * mk); wl *= K.lerp(1, mood[1], mk);
+          }
+          const actor = [x, 1.0 * scE + 0.3, Z.actor];
+          const up = easelUp(t);
+          easelG.position.y = -6 * (1 - up); easelG.position.z = Z.easel;
+          const iconAim = [0, aimY, Z.hang];
           follow.set(iconAim, 0.8, { color: WARM, angle: 0.15 });
           follow2.set(actor, 0.7, { color: WARM, angle: 0.085, reach: 1.2 });
           wash.forEach((L, i) => L.set([(i ? -1 : 1) * 1.2, 3.8, -1.8], wl, { color: wc }));
           top.set([0, 1.5, Z.hang], 0.5, { color: mixHexRgb('#ffffff', TINT(iNow), 0.3), angle: 0.2, reach: 6 });
-          cardLamp.set([0, EASEL.y, Z.easel], tplNow === 'mascot' ? 0 : 0.62, { color: WARM });
+          cardLamp.set([0, EASEL.y, Z.easel], 0.62 * up, { color: WARM });
           horizon.forEach((l) => { l.intensity = 0; });
           lamps.forEach((L, i) => {
             L.uni.uTime.value = t; L.uni.uSeed.value = (t * 977) % 61;

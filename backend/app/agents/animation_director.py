@@ -2,7 +2,10 @@
 
 Turns the script's scenes into a storyboard the renderer can draw: a layout
 template, a short on-screen phrase, an icon, a camera move and a transition
-per scene, in the channel's visual identity. One model call per video; if
+per scene, in the channel's visual identity. Each scene is also cut into
+beats (a phrase each, about 2-4 s spoken) with an action that matches what
+the voice says at that moment (walk, money, time, ...; see app/media/beats.py).
+One model call per video; if
 the model is unavailable for the day (usage cap) or returns something
 unusable, a rule-based plan is used instead so production never stalls.
 
@@ -17,6 +20,7 @@ from app.agents._common import current_video, video_script
 from app.agents.research import numbers
 from app.llm import get_client
 from app import learning
+from app.media.beats import ACTION_HELP, ACTION_NAMES, plan_beats, split_spoken
 from app.media.identity import CAMERAS, ICONS, STYLES, TEMPLATES, TRANSITIONS, identity
 from app.models import AnimationScene, Storyboard, VideoIdea
 from app.orchestrator.base import BaseAgent, BudgetExceeded, PermanentError, StageContext, StageResult
@@ -33,8 +37,9 @@ SCENE = {"type": "object", "properties": {
     "number": {"type": "string"},
     "icon": {"type": "string", "enum": list(ICONS)},
     "camera": {"type": "string", "enum": list(CAMERAS)},
-    "transition": {"type": "string", "enum": list(TRANSITIONS)}},
-    "required": ["template", "emphasis", "number", "icon", "camera", "transition"]}
+    "transition": {"type": "string", "enum": list(TRANSITIONS)},
+    "beats": {"type": "array", "items": {"type": "string", "enum": list(ACTION_NAMES)}}},
+    "required": ["template", "emphasis", "number", "icon", "camera", "transition", "beats"]}
 SCHEMA = {"type": "object", "properties": {"style": {"type": "string", "enum": list(STYLES)},
                                            "scenes": {"type": "array", "items": SCENE}},
           "required": ["style", "scenes"]}
@@ -63,16 +68,18 @@ def _icon_for(text: str) -> str:
 def _key_phrase(narration: str, limit: int = 4) -> str:
     words = [w.strip(".,!?;:\"'") for w in narration.split()]
     keep = [w for w in words if w and w.lower() not in {"the", "a", "an", "and", "of", "to", "is", "are", "it", "that",
-                                                         "this", "in", "on", "for", "with", "can", "its", "was"}]
+                                                         "this", "in", "on", "for", "with", "can", "its", "was", "but", "so",
+                                                         "then", "he", "she", "they", "it", "his", "her", "their", "now"}]
     return " ".join(keep[:limit])
 
 
-def heuristic_plan(scenes: list[dict]) -> list[dict]:
+def heuristic_plan(scenes: list[dict], spoken: list[str] | None = None) -> list[dict]:
+    """spoken: the words really said in each scene (beats follow them); defaults to each scene's narration."""
     plan = []
     for i, s in enumerate(scenes):
         nums = sorted(numbers(s["narration"]), key=len, reverse=True)
         tpl = "big_number" if nums else ("title" if i == 0 else ("mascot" if i == len(scenes) - 1 else "icon"))
-        plan.append({"template": tpl, "emphasis": _key_phrase(s["narration"]), "number": _number_as_said(s["narration"], nums),
+        plan.append({"beats": plan_beats(spoken[i] if spoken else s["narration"]), "template": tpl, "emphasis": _key_phrase(s["narration"]), "number": _number_as_said(s["narration"], nums),
                      "icon": _icon_for(s["narration"] + " " + s.get("visual", "")),
                      "camera": CAMERAS[(i + 1) % len(CAMERAS)], "transition": "pop" if i == 0 else TRANSITIONS[1 + i % 3]})
     return plan
@@ -85,12 +92,14 @@ def _number_as_said(narration: str, nums: list[str]) -> str:
     return m.group(0) if m else nums[0]
 
 
-def sanitize(direction: dict, narration: str, fallback: dict) -> tuple[dict, list[str]]:
+def sanitize(direction: dict, narration: str, fallback: dict, spoken: str | None = None) -> tuple[dict, list[str]]:
     """Keep the model's choices only where they are valid and truthful."""
     d, fixes = dict(fallback), []
     for key, allowed in (("template", TEMPLATES), ("icon", ICONS), ("camera", CAMERAS), ("transition", TRANSITIONS)):
         if direction.get(key) in allowed:
             d[key] = direction[key]
+    if isinstance(direction.get("beats"), list):
+        d["beats"] = plan_beats(spoken or narration, [str(a) for a in direction["beats"]])
     said = numbers(narration)
     emph = " ".join(str(direction.get("emphasis", "")).split()[:6])
     if emph and numbers(emph) <= said:
@@ -118,7 +127,9 @@ class AnimationDirectorAgent(BaseAgent):
         if not scenes:
             raise PermanentError("The script has no scenes")
         idea = db.get(VideoIdea, video.video_idea_id)
-        fallback = heuristic_plan(scenes)
+        # a scene's stored narration can be a summary: beats follow the words the voice will really say
+        spoken = split_spoken(script.voiceover_text or "", [s["narration"] for s in scenes]) if script.voiceover_text else None
+        fallback = heuristic_plan(scenes, spoken)
         style = ctx.settings["animation_style"]
         if style == "auto":
             # Keep the variant on a rework; otherwise a running style experiment picks it.
@@ -126,13 +137,16 @@ class AnimationDirectorAgent(BaseAgent):
             if style != "auto":
                 ctx.log("info", f"style experiment: this video uses {style}")
         cost, source = 0, "model"
-        listing = "\n".join(f"{i + 1}. narration: {s['narration']}\n   visual idea: {s.get('visual', '')}"
+        listing = "\n".join(f"{i + 1}. narration: {s['narration']}\n   visual idea: {s.get('visual', '')}\n   beats:\n"
+                            + "\n".join(f"     {chr(97 + k)}) {b['text']}" for k, b in enumerate(fallback[i]["beats"]))
                             for i, s in enumerate(scenes))
         prompt = (f"Video: {idea.title if idea else script.hook}\nScenes:\n{listing}\n\n"
                   f"Return exactly {len(scenes)} scene directions in order, and the best overall style.\n"
                   "Templates: title (big headline + icon), big_number (a number from the narration counts up), "
                   "icon (one large icon + phrase), mascot (our round mascot Dot with a speech bubble).\n"
-                  "emphasis: 2-5 words shown on screen. number: a number exactly as the narration says it, or empty.")
+                  "emphasis: 2-5 words shown on screen. number: a number exactly as the narration says it, or empty.\n"
+                  "beats: one action per beat of that scene, in order, showing what the words describe at that moment. "
+                  f"Actions: {ACTION_HELP}.")
         try:
             res = get_client().json(db, SYSTEM, prompt, SCHEMA)
             cost = res.cost_usd
@@ -149,7 +163,8 @@ class AnimationDirectorAgent(BaseAgent):
 
         plan = []
         for i, s in enumerate(scenes):
-            d, fixes = sanitize(directions[i] if i < len(directions) else {}, s["narration"], fallback[i])
+            d, fixes = sanitize(directions[i] if i < len(directions) else {}, s["narration"], fallback[i],
+                                spoken[i] if spoken else None)
             for f in fixes:
                 ctx.log("warn", f"scene {i + 1}: {f}; used a phrase from the narration instead")
             plan.append(d)
@@ -162,5 +177,7 @@ class AnimationDirectorAgent(BaseAgent):
                                   narration_segment=s["narration"], visual_description=s.get("visual", ""), direction=d))
         video.storyboard_id, video.animation_style = sb.id, style
         db.flush()
-        ctx.log("info", f"storyboard {sb.id}: {len(plan)} scenes, style {style} ({source})")
+        n_beats = sum(len(d.get("beats") or []) for d in plan)
+        acts = sorted({b["action"] for d in plan for b in d.get("beats") or []})
+        ctx.log("info", f"storyboard {sb.id}: {len(plan)} scenes, {n_beats} beats ({', '.join(acts)}), style {style} ({source})")
         return StageResult(output={"storyboard_id": sb.id, "style": style, "plan_source": source}, cost_usd=cost)

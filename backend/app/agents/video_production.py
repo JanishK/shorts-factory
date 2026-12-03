@@ -16,6 +16,7 @@ from pathlib import Path
 from app.agents._common import current_video, video_storyboard, video_voiceover
 from app.config import get_settings
 from app.media import audio, render, render3d, tts
+from app.media.beats import time_beats
 from app.media.identity import font_name
 from app.orchestrator.base import BaseAgent, PermanentError, StageContext, StageResult, TransientError, WaitForExternal
 
@@ -109,6 +110,7 @@ class VideoProductionAgent(BaseAgent):
             for s in sb.scenes:
                 words = [w for w in vo.word_timings if s.start_s <= w["start"] < s.end_s]
                 spec = {**s.direction, "order": s.order, "start_s": s.start_s, "end_s": s.end_s}
+                spec["beats"] = time_beats(spec, words)
                 path = scene_cache / f"{render.scene_key(spec, style, words)}.mp4"
                 if path.exists():
                     path.touch()
