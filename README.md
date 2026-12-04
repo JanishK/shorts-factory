@@ -19,6 +19,7 @@ An autonomous, multi-agent production system for original animated YouTube Short
 | [Low usage](docs/LOW_USAGE.md) | How ongoing production avoids paid calls and wasted compute |
 | [Remote access & Mac](docs/REMOTE_ACCESS.md) | Free Cloudflare Tunnel for phone access, running on macOS |
 | [Decisions](docs/DECISIONS.md) | Why things are built the way they are |
+| [Command Centre link](docs/COMMAND_CENTRE.md) | Show and run the factory from a business page in your AI Business Command Centre |
 
 ## Quick start (Docker)
 
@@ -80,6 +81,10 @@ cd ../frontend && npm run build        # type-check + production build
 - Paid API spend capped per day and per month ($0 by default: Tier 1).
 - Credentials only in environment variables; never stored in the database or shown in the UI.
 - Do not expose this to the internet: it has no login yet (Phase 4).
+
+## Linking to the Command Centre
+
+`python3 ops/command_centre.py --install` (after adding `COMMAND_CENTRE_URL` and `COMMAND_CENTRE_TOKEN` to `.env`) sends a short status to your AI Business Command Centre every minute and runs what you click on the business page there: approve or reject videos, make a video from an idea, find topics, retry or cancel runs, refresh stats. The Mac makes every call, so nothing is exposed. See [docs/COMMAND_CENTRE.md](docs/COMMAND_CENTRE.md).
 
 ## Running unattended (Windows)
 

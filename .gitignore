@@ -17,3 +17,6 @@ ops/watchdog_state.json
 docker-compose.override.yml
 ops/launchd.*.log
 ops/benchmark.md
+ops/command_centre.log
+ops/command_centre_state.json
+ops/launchd.cc.*.log
