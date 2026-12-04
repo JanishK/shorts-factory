@@ -27,6 +27,16 @@ change it). Then Dashboard > Settings > **Renderer** > `3d`. Render the queue no
   fall or rise around it, a glowing neon line-art copy of the beat's subject draws itself on behind the prop (`"neon": false` in the job turns it off),
   fall or rise around it, the lamps take the beat's mood, and a number said in a beat counts up on the easel card. Frames are averaged from several sub-renders (`--samples`, default 4: about 0.5 s/frame on the Mac mini, ~15 min for a 60 s Short; 6 is a little smoother and slower) for motion blur,
   depth of field and soft shadows. Source: `stage/stage.js` (the rendering kit) and `stage/spotlight.js` (the look).
+  **Camera:** a shot per beat, cut on the beat, always moving inside the shot (`stage/camera.js`): wide push-in, orbit
+  round the stage, straight-on card shot while a number counts, medium and close-up on Dot, a fast push with a tilted
+  horizon for shocks and danger, low angle from the floor, high angle from the flies, a tilt up from Dot to the prop,
+  a tall two-shot trucking sideways, and tracking when Dot walks or runs. A new scene always opens wide so the new set
+  is seen. `"camera_moves": false` in the job brings back the single slow move.
+  **Environments:** each scene is set in its own painted world (`stage/envs.js`): space, ocean, city, desert / gold
+  rush, forest, lab, ancient world, snowy mountains, or the plain painted night. `backend/app/media/environments.py`
+  picks it from the scene's spoken words (keywords, free, no model) and writes `"env"` on the scene (job version 3);
+  older jobs pick one from the beats' topic icons. Every world has tall set pieces at the edges (rocket, lighthouse,
+  street lamps, cacti, trees, giant flask, columns, snowy firs) so the moving camera shows depth between the layers.
 - `classic`: the plain port of the Blender scene below (`SHORTS_3D_LOOK=classic` or `--look classic`).
 
 ## What is in the classic video

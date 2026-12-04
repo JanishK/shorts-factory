@@ -23,9 +23,10 @@ from PIL import Image
 
 from app.media import render
 from app.media.beats import fill_icons, time_beats
+from app.media.environments import pick_envs, scene_text
 from app.media.identity import H, PALETTES, W
 
-JOB_VERSION = 2  # v2: scenes carry timed beats (an action per spoken phrase)
+JOB_VERSION = 3  # v2: scenes carry timed beats (an action per spoken phrase); v3: an environment per scene
 FPS_3D = 30
 SCENE_KEYS = ("template", "emphasis", "number", "icon", "camera", "transition", "start_s", "end_s")
 X264 = ["-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p", "-r", str(FPS_3D)]
@@ -41,6 +42,9 @@ def build_job(style: str, scenes: list[dict], words: list[dict], duration_s: flo
     hexc = lambda c: "#%02x%02x%02x" % c  # noqa: E731
     timed = [{**{k: s.get(k) for k in SCENE_KEYS}, "beats": time_beats(s, words)} for s in scenes]
     fill_icons(timed)
+    envs = pick_envs([scene_text(s, words) for s in scenes])
+    for t, s, env in zip(timed, scenes, envs):
+        t["env"] = s.get("env") or env  # space, ocean, city, desert, forest, lab, ancient, mountains or stage
     return {
         "version": JOB_VERSION, "style": style, "fps": FPS_3D, "width": W, "height": H,
         "duration_s": round(max(duration_s, scenes[-1]["end_s"]), 2),
