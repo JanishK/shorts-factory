@@ -23,7 +23,7 @@ from app.media.beats import icon_2d
 from app.media.identity import FPS, H, PALETTES, W, font
 
 RENDER_VERSION = 2  # v2: 60 fps, eased camera on the content layer only, fade-out at scene ends
-CAPTION_Y = 1490
+CAPTION_Y = 1530
 FADE_OUT_S = 0.3
 X264 = ["-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p", "-r", str(FPS)]
 
@@ -131,23 +131,45 @@ def caption_chunks(words: list[dict], max_words: int = 3) -> list[list[dict]]:
     return chunks
 
 
+GOLD = (255, 214, 10)
+_EMPHASIS = re.compile(r"\d|[$%€£]|^[A-Z]{3,}[.,!?]*$")
+
+
+def _is_emphasis(word: str) -> bool:
+    return bool(_EMPHASIS.search(word))
+
+
 def draw_captions(img: Image.Image, chunks: list[list[dict]], t: float, accent) -> None:
+    """Karaoke captions: the spoken word pops (bigger, accent colour), numbers/SHOUTED words are gold,
+    each chunk pops in, with a heavy outline and soft shadow so it reads on any background."""
     for i, ch in enumerate(chunks):
         end = chunks[i + 1][0]["start"] if i + 1 < len(chunks) else ch[-1]["end"] + 0.6
         if ch[0]["start"] <= t < end:
             break
     else:
         return
-    d = ImageDraw.Draw(img)
-    words = [w["word"] for w in ch]
-    f, _ = fit_text(" ".join(words), 940, 92, 56, max_lines=1, weight="black")
-    space = f.getlength(" ")
+    words = [w["word"].upper() for w in ch]
+    f, _ = fit_text(" ".join(words), 900, 104, 60, max_lines=1, weight="black")
+    space = f.getlength(" ") * 1.1
     total = sum(f.getlength(w) for w in words) + space * (len(words) - 1)
-    x = (W - total) / 2
-    for w in ch:
-        col = accent if w["start"] <= t < w["end"] + 0.05 else (255, 255, 255)
-        d.text((x, CAPTION_Y), w["word"], font=f, fill=col, anchor="lm", stroke_width=9, stroke_fill=(0, 0, 0))
-        x += f.getlength(w["word"]) + space
+    pad, bh = 40, 190
+    layer = Image.new("RGBA", (int(total) + 2 * pad, bh), (0, 0, 0, 0))
+    d = ImageDraw.Draw(layer)
+    x, cy = pad, bh // 2
+    for raw, w in zip(ch, words):
+        active = raw["start"] <= t < raw["end"] + 0.05
+        col = accent if active else (GOLD if _is_emphasis(raw["word"]) else (255, 255, 255))
+        d.text((x + 4, cy + 9), w, font=f, fill=(0, 0, 0, 150), anchor="lm", stroke_width=12, stroke_fill=(0, 0, 0, 150))
+        d.text((x, cy), w, font=f, fill=col, anchor="lm", stroke_width=10, stroke_fill=(0, 0, 0))
+        x += f.getlength(w) + space
+    k = min(1.0, (t - ch[0]["start"]) / 0.12)
+    scale = 0.82 + 0.18 * ease_back(k) if k < 1 else 1.0
+    if abs(scale - 1) > 0.005:
+        layer = layer.resize((max(1, int(layer.width * scale)), max(1, int(layer.height * scale))), Image.BILINEAR)
+    base = img.convert("RGBA") if img.mode != "RGBA" else img
+    base.alpha_composite(layer, (int(W / 2 - layer.width / 2), int(CAPTION_Y - layer.height / 2)))
+    if base is not img:
+        img.paste(base.convert(img.mode))
 
 
 def _paste_center(frame: Image.Image, sprite: Image.Image, cx: float, cy: float, scale: float = 1.0, alpha: float = 1.0):
