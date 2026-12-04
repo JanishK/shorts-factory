@@ -24,6 +24,7 @@ change it). Then Dashboard > Settings > **Renderer** > `3d`. Render the queue no
   own prop (signpost, stopwatch, money bag, bar chart, clock, thought cloud, light bulb, globe with a plane, burst,
   trophy, warning sign, moon, bricks, heart, magnifying glass; the scene icon while the narrator just talks), Dot acts it
   out (walks or runs across the stage with stepping feet, jumps, sleeps, trembles...), coins / confetti / hearts / Zs
+  fall or rise around it, a glowing neon line-art copy of the beat's subject draws itself on behind the prop (`"neon": false` in the job turns it off),
   fall or rise around it, the lamps take the beat's mood, and a number said in a beat counts up on the easel card. Frames are averaged from several sub-renders (`--samples`, default 4: about 0.5 s/frame on the Mac mini, ~15 min for a 60 s Short; 6 is a little smoother and slower) for motion blur,
   depth of field and soft shadows. Source: `stage/stage.js` (the rendering kit) and `stage/spotlight.js` (the look).
 - `classic`: the plain port of the Blender scene below (`SHORTS_3D_LOOK=classic` or `--look classic`).
