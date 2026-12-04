@@ -58,8 +58,10 @@ def evaluate(*, info: dict, stats: dict, script, voiceover, scenes, assets: list
         f"{lufs} LUFS, true peak {tp} dB", "video_production")
 
     long_silence = [s for s in stats["silences"] if s >= 1.0]
-    add("dead_air", "No dead air or black frames", 10, not long_silence and not stats["black"],
-        f"{len(long_silence)} silence(s) over 1s, {len(stats['black'])} black stretch(es)", "video_production")
+    frozen = stats.get("frozen", [])
+    add("dead_air", "No dead air, black or frozen frames", 10, not long_silence and not stats["black"] and not frozen,
+        f"{len(long_silence)} silence(s) over 1s, {len(stats['black'])} black and {len(frozen)} frozen stretch(es) (2s+)",
+        "video_production")
 
     spoken = [_norm(w) for w in script.voiceover_text.split() if _norm(w)]
     shown = [_norm(w["word"]) for w in voiceover.word_timings if _norm(w["word"])]

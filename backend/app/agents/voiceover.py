@@ -65,6 +65,7 @@ class VoiceoverAgent(BaseAgent):
         voice_model = active_voice(personality)
         media = Path(get_settings().media_root)
 
+        tts.load_pronunciations(media / "pronunciations.json")
         key = tts.cache_key(script.voiceover_text, personality, speed, voice_model)
         cached_wav, cached_meta = media / "cache" / "voice" / f"{key}.wav", media / "cache" / "voice" / f"{key}.json"
         out = media / "videos" / str(video.id) / "voice.wav"
