@@ -610,6 +610,66 @@
       SLOTS[0].first = true; SLOTS[SLOTS.length - 1].last = true;
       HANGERS.forEach((h) => { h.g.visible = false; });
 
+
+      // ---- neon line art: the beat's subject as a glowing outline, drawn on behind the prop (set "neon": false in the job to turn it off)
+      const circ = (cx, cy, r, n = 40) => { const q = ell(cx, cy, r, r, n); q.push(q[0]); return q; };
+      const box = (x0, y0, x1, y1) => [[x0, y0], [x1, y0], [x1, y1], [x0, y1], [x0, y0]];
+      const heartPts = Array.from({ length: 65 }, (_, i) => { const a = TAU * i / 64; return [1.15 * 16 * Math.sin(a) ** 3 / 17, 1.15 * (13 * Math.cos(a) - 5 * Math.cos(2 * a) - 2 * Math.cos(3 * a) - Math.cos(4 * a)) / 17 + 0.05]; });
+      const spiky = Array.from({ length: 33 }, (_, i) => { const r = i % 2 ? 0.62 : 1.15, a = Math.PI / 2 + i * Math.PI / 16; return [r * Math.cos(a), r * Math.sin(a)]; });
+      const NEON_ART = {
+        walk: [circ(0.05, 0.95, 0.2, 20), [[0.05, 0.75], [0, 0.05]], [[-0.5, 0.45], [0.05, 0.6], [0.6, 0.3]], [[0, 0.05], [-0.45, -0.55], [-0.5, -1]], [[0, 0.05], [0.4, -0.5], [0.7, -0.95]]],
+        run: [circ(0.4, 0.95, 0.2, 20), [[0.3, 0.72], [-0.1, 0]], [[0.9, 0.5], [0.35, 0.55], [-0.2, 0.3]], [[-0.1, 0], [0.45, -0.3], [0.2, -0.95]], [[-0.1, 0], [-0.6, -0.4], [-1.1, -0.2]], [[-1.2, 0.85], [-0.6, 0.85]], [[-1.3, 0.45], [-0.75, 0.45]]],
+        money: [circ(0, 0, 1.0), circ(0, 0, 0.82), [[0.35, 0.4], [0.2, 0.5], [-0.2, 0.5], [-0.35, 0.3], [-0.2, 0.05], [0.2, -0.05], [0.35, -0.3], [0.2, -0.5], [-0.2, -0.5], [-0.35, -0.4]], [[0, 0.7], [0, -0.7]]],
+        grow: [[[-1.1, 1.0], [-1.1, -1.0], [1.1, -1.0]], [[-0.9, -0.7], [-0.3, -0.2], [0.1, -0.45], [0.8, 0.5]], [[0.4, 0.5], [0.8, 0.5], [0.8, 0.1]]],
+        shrink: [[[-1.1, 1.0], [-1.1, -1.0], [1.1, -1.0]], [[-0.9, 0.7], [-0.3, 0.2], [0.1, 0.45], [0.8, -0.5]], [[0.4, -0.5], [0.8, -0.5], [0.8, -0.1]]],
+        time: [circ(0, 0, 1.0, 48), ...Array.from({ length: 12 }, (_, k) => { const a = k * Math.PI / 6; return [[0.82 * Math.cos(a), 0.82 * Math.sin(a)], [0.94 * Math.cos(a), 0.94 * Math.sin(a)]]; }), [[0, 0], [0, 0.62]], [[0, 0], [0.42, 0.2]]],
+        think: [circ(-0.5, 0.45, 0.45, 28), circ(0.1, 0.7, 0.55, 32), circ(0.7, 0.4, 0.45, 28), circ(-0.55, -0.35, 0.15, 14), circ(-0.85, -0.75, 0.09, 10), ell(0.1, 0.8, 0.2, 0.2, 16, Math.PI * 0.9, -Math.PI * 0.5), [[0.1, 0.6], [0.1, 0.4]], circ(0.1, 0.26, 0.035, 8)],
+        idea: [ell(0, 0.35, 0.62, 0.62, 34, -0.97, 4.11), [[0.28, -0.2], [0.28, -0.6]], [[-0.28, -0.2], [-0.28, -0.6]], [[-0.3, -0.65], [0.3, -0.65]], [[-0.25, -0.85], [0.25, -0.85]], [[-0.2, -0.2], [-0.1, 0.3], [0, 0.1], [0.1, 0.3], [0.2, -0.2]],
+          ...[0, 0.6, 1.2, 1.94, 2.54, 3.14].map((a) => [[0.82 * Math.cos(a), 0.35 + 0.82 * Math.sin(a)], [1.08 * Math.cos(a), 0.35 + 1.08 * Math.sin(a)]])],
+        travel: [circ(0, 0, 1.0, 48), ell(0, 0, 0.4, 1.0, 30).concat([[0.4, 0]]), [[-1, 0], [1, 0]], [[-0.87, 0.5], [0.87, 0.5]], [[-0.87, -0.5], [0.87, -0.5]]],
+        surprise: [spiky, [[0, 0.5], [0, -0.05]], circ(0, -0.32, 0.05, 10)],
+        celebrate: [[[-0.6, 0.9], [0.6, 0.9], [0.55, 0.2], [0.3, -0.15], [-0.3, -0.15], [-0.55, 0.2], [-0.6, 0.9]], ell(0.62, 0.55, 0.35, 0.3, 12, -Math.PI / 2, Math.PI / 2), ell(-0.62, 0.55, 0.35, 0.3, 12, Math.PI / 2, Math.PI * 1.5), [[0, -0.15], [0, -0.6]], box(-0.5, -0.95, 0.5, -0.6), [[1.0, 1.0], [1.0, 1.3]], [[0.85, 1.15], [1.15, 1.15]], [[-1.0, 0.95], [-1.0, 1.25]], [[-1.15, 1.1], [-0.85, 1.1]]],
+        danger: [[[0, 1.05], [1.1, -0.85], [-1.1, -0.85], [0, 1.05]], [[0, 0.55], [0, -0.2]], circ(0, -0.55, 0.06, 10)],
+        sleep: [ell(0, 0, 0.9, 0.9, 34, 0.9, 5.38).concat(ell(0.45, 0, 0.709, 0.709, 30, 4.87, 1.41)), [[1.0, 1.3], [1.3, 1.3], [1.0, 1.0], [1.3, 1.0]], [[0.6, 0.8], [0.9, 0.8], [0.6, 0.5], [0.9, 0.5]]],
+        build: [box(-1.2, -1, -0.2, -0.4), box(-0.2, -1, 0.8, -0.4), box(0.8, -1, 1.2, -0.4), box(-1.2, -0.4, -0.7, 0.2), box(-0.7, -0.4, 0.3, 0.2), box(0.3, -0.4, 1.2, 0.2), box(-0.5, 0.2, 0.5, 0.8)],
+        love: [heartPts],
+        look: [circ(-0.2, 0.2, 0.7, 40), [[0.3, -0.3], [1.0, -1.0]], ell(-0.2, 0.2, 0.5, 0.5, 10, 1.8, 2.6)],
+      };
+      const NEON_COL = { money: '#ffd24a', danger: '#ff4455', love: '#ff5fa0', sleep: '#8196ff', idea: '#fff07a', celebrate: '#ffd24a', travel: '#6fd0ff', time: '#7ff0ff', grow: '#5dff9a', shrink: '#ff6a78', think: '#c9a0ff', surprise: '#ffe14d', look: '#7ff0ff', build: '#ffb066' };
+      const NEONS = {};
+      function makeNeon(action) {   // each path becomes three thin ribbons (core + two soft halos) that a draw-on reveals via drawRange
+        const col = new THREE.Color(NEON_COL[action] || ACC), core = col.clone().lerp(new THREE.Color('#ffffff'), 0.5).multiplyScalar(2.4), g = new THREE.Group(), parts = [];
+        const layers = [[0.05, core, 1], [0.13, col.clone().multiplyScalar(1.6), 0.38], [0.3, col.clone().multiplyScalar(1.1), 0.12]];
+        for (const path of NEON_ART[action]) {
+          if (path.length < 2) continue;
+          for (const [w, c, op] of layers) {
+            const P = [], I = [], n = path.length;
+            path.forEach((q, i) => {
+              const a = path[Math.max(0, i - 1)], b = path[Math.min(n - 1, i + 1)], dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1, h = w / 2;
+              P.push(q[0] - dy / l * h, q[1] + dx / l * h, 0, q[0] + dy / l * h, q[1] - dx / l * h, 0);
+              if (i) I.push(2 * i - 2, 2 * i - 1, 2 * i, 2 * i - 1, 2 * i + 1, 2 * i);
+            });
+            const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); geo.setIndex(I);
+            const mat = new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: op, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+            const m = new THREE.Mesh(geo, mat); m.renderOrder = 5; g.add(m); parts.push({ m, quads: n - 1, op, path });
+          }
+        }
+        g.visible = false; scene.add(g);
+        return { g, parts };
+      }
+      const NEON_SLOTS = [];
+      if (JOB.neon !== false) BEATS.forEach((b) => { if (!NEON_ART[b.action]) return; const l = NEON_SLOTS[NEON_SLOTS.length - 1]; if (l && l.action === b.action && b.t0 <= l.t1 + 0.05) l.t1 = b.t1; else NEON_SLOTS.push({ action: b.action, t0: b.t0, t1: b.t1 }); });
+      function neonAt(t) {
+        const sl = NEON_SLOTS.findLast((x) => t >= x.t0 && t < x.t1 + 0.25);
+        for (const a in NEONS) if (!sl || sl.action !== a) NEONS[a].g.visible = false;
+        if (!sl) return;
+        const N = NEONS[sl.action] ||= makeNeon(sl.action), lt = t - sl.t0, draw = E.inOut(seg(lt, 0.05, 0.75)), out = 1 - seg(t, sl.t1 - 0.1, sl.t1 + 0.25);
+        const flick = lt < 0.5 ? (Math.sin(lt * 90) > -0.2 || lt > 0.35 ? 1 : 0.35) : 1, hum = 0.94 + 0.06 * Math.sin(t * 7.3);
+        N.g.visible = draw > 0 && out > 0;
+        N.g.position.set(0, 6.3 + 0.05 * Math.sin(t * 1.1), Z.wall + 0.1); N.g.scale.setScalar(1.7 * (0.96 + 0.04 * E.out(seg(lt, 0, 0.5)))); N.g.rotation.z = 0.03 * Math.sin(t * 0.8);
+        N.parts.forEach((p) => { p.m.geometry.setDrawRange(0, Math.ceil(p.quads * draw) * 6); p.m.material.opacity = p.op * flick * hum * out; });
+      }
+
       // ---- small things around the actor: [count, art, seed]
       const crowd = (n, art, seed, o = {}) => { const base = cutout(art, { res: o.res || 110, seed, thick: o.thick || 0.03 }); base.visible = false;
         return Array.from({ length: n }, (_, k) => { const m = base.clone(); m.visible = false; scene.add(m); const r = K.rng(seed * 31 + k); return { m, a: r(), b: r(), c: r(), d: r() }; }); };
@@ -707,6 +767,7 @@
             else { const nb = BEATS.find((b) => b.t0 > sl.t0 + 0.1 && b.t0 <= t && t < b.t0 + 0.8); h.g.rotation.y = nb ? TAU * seg(t, nb.t0, nb.t0 + 0.7, E.inOut) : 0; }   // a new phrase on the same subject: the card turns round once
             if (t >= sl.t0 - 0.2 && t < sl.t1) aimY = h.y;
           });
+          neonAt(t);
           // the actor: walks where the beat takes it, hops while it talks, and acts the beat out
           const tplPrev = iNow ? (SC[iNow - 1].template || 'icon') : tplNow, local = Math.max(0, t - sNow.start_s), e = E.outBack(K.clamp(local / 0.7));
           const sc = K.lerp(posesOf(tplPrev)[1], posesOf(tplNow)[1], e), blk = BLOCK[kB], act = bNow.action;
