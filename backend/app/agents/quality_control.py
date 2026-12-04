@@ -13,6 +13,7 @@ from pathlib import Path
 
 from app.agents._common import current_video, video_script, video_storyboard, video_voiceover
 from app.agents.scriptwriter import check as script_check
+from app import learned
 from app.config import get_settings
 from app.media import probe
 from app.media.identity import FPS, H, W
@@ -107,7 +108,7 @@ class QualityControlAgent(BaseAgent):
         ffprobe = str(Path(cfg.ffmpeg_binary).with_name("ffprobe")) if "/" in cfg.ffmpeg_binary else "ffprobe"
         checks = evaluate(info=probe.probe(video.file_path, ffprobe), stats=probe.media_stats(video.file_path, cfg.ffmpeg_binary),
                           script=script, voiceover=vo, scenes=sb.scenes, assets=video.assets or [], facts_text=facts,
-                          target_s=ctx.settings["video_duration_seconds"])
+                          target_s=learned.effective_duration(ctx.settings))
         score = sum(c["weight"] for c in checks if c["passed"])
         threshold = ctx.settings["min_quality_score"]
         failed = [c for c in checks if not c["passed"]]

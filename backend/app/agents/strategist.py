@@ -16,6 +16,7 @@ from datetime import timedelta
 
 from sqlalchemy import select
 
+from app.learned import topic_bonus
 from app.llm import get_client
 from app.models import ResearchRecord, TrendingTopic, VideoIdea
 from app.orchestrator.base import BaseAgent, StageContext, StageResult
@@ -77,7 +78,8 @@ class StrategistAgent(BaseAgent):
         past = list(ctx.db.scalars(select(VideoIdea.title).where(VideoIdea.created_at >= since,
                                                                  VideoIdea.status.in_(("approved", "in_production", "produced")))))
         proposed, archived, skipped, cost = [], [], [], 0
-        learned = (ctx.settings.get("learned_preferences") or {}).get("category_bonus") or {}
+        prefs = ctx.settings.get("learned_preferences") or {}
+        cat_bonus = prefs.get("category_bonus") or {}
         for rid in ids:
             rec = ctx.db.get(ResearchRecord, rid)
             if rec is None:
@@ -98,7 +100,7 @@ class StrategistAgent(BaseAgent):
             comp, saturated = competition(d["title"], past)
             breakdown["competition"] = comp
             # Learned from real retention by the Continuous Improvement agent (empty until there is data).
-            bonus = int(learned.get(topic.category or "general", 0))
+            bonus = int(cat_bonus.get(topic.category or "general", 0)) + topic_bonus(d["title"], prefs)
             if bonus:
                 breakdown["past_performance"] = max(-5, min(5, bonus))
             total = max(0, min(100, sum(breakdown.values())))

@@ -19,6 +19,7 @@ import re
 
 from sqlalchemy import select
 
+from app import learned
 from app.config import get_settings
 from app.llm import ClaudeClient, claude_for_agent, get_client
 from app.models import ResearchRecord, Script, Video, VideoIdea
@@ -90,7 +91,8 @@ class ScriptwriterAgent(BaseAgent):
         rec = db.get(ResearchRecord, idea.research_record_id) if idea.research_record_id else None
         if rec is None or not rec.verified_facts:
             raise PermanentError("No research record with verified facts: factual videos need one")
-        duration = ctx.settings["video_duration_seconds"]
+        duration = learned.effective_duration(ctx.settings)
+        prefs = ctx.settings.get("learned_preferences") or {}
         lo, hi = word_limits(duration)
         facts = "\n".join(f"- {f['claim']}" for f in rec.verified_facts)
         # Small local models undershoot a word range and borrow years from memory, so
@@ -109,6 +111,7 @@ class ScriptwriterAgent(BaseAgent):
             + (f"The only numbers or years you may write are: {', '.join(allowed)}. " if allowed else
                "Do not write any numbers or years. ")
             + "Any other number or year gets the script rejected.")
+        base_prompt += "\n" + learned.hook_advice(prefs)
         if ctx.run.context.get("rework_reason"):
             base_prompt += f"\n\nPrevious attempt was rejected: {ctx.run.context['rework_reason']}"
 
@@ -143,7 +146,7 @@ class ScriptwriterAgent(BaseAgent):
                 ctx.log("info", f"candidate {i + 1}: {'passes' if not p else '; '.join(p)}")
             passing = [c for p, c in scored if not p]
             if passing:
-                best = min(passing, key=lambda c: len(c["hook"].split()))
+                best = min(passing, key=lambda c: (-learned.hook_bonus(c["hook"], prefs), len(c["hook"].split())))
                 best, extra = self._expand(ctx, llm, best, facts, duration, target)
                 return self._save(ctx, idea, best, duration, cost + extra)
             problems_seen = [p for p, _ in scored] or [["the reply contained no candidate scripts"]]

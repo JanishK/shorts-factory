@@ -213,3 +213,68 @@ def test_scheduler_starts_daily_analytics_once(db, tmp_path):
     assert first.count("analytics") == 1
     again = [db.get(PipelineRun, i).kind for i in scheduler.tick(db)]
     assert "analytics" not in again
+
+
+# --------------------------------------------------------------------------- #
+# Learning hooks, titles, length and topics from analytics
+# --------------------------------------------------------------------------- #
+def add_full(db, idea, hook, title, pct, views, dur=60, watched=40.0):
+    from app.models import Script
+    s = Script(video_idea_id=idea.id, hook=hook, body="b", payoff="p", voiceover_text="x", word_count=3)
+    db.add(s)
+    db.flush()
+    v = Video(video_idea_id=idea.id, script_id=s.id, chosen_title=title, duration_s=dur, animation_style="cinematic")
+    db.add(v)
+    db.flush()
+    db.add(VideoAnalytics(video_id=v.id, snapshot="7d", day=date.today(), views=views, avg_pct_viewed=pct, avg_view_duration_s=watched))
+    return v
+
+
+def test_learned_gives_no_advice_with_little_data(db):
+    from app import learned
+    idea = make_idea(db)
+    add_full(db, idea, "Why do cats purr?", "Why cats purr", 90, 500)
+    db.commit()
+    out = learned.compute(db)
+    assert out["best_hook_style"] is None and "winners" not in out and "duration_suggestion_s" not in out
+    assert learned.topic_bonus("anything", out) == 0
+
+
+def test_learned_hooks_topics_and_titles(db):
+    from app import learned
+    idea = make_idea(db)
+    for i in range(4):
+        add_full(db, idea, "Why do octopuses dream?", f"Why octopuses dream {i}?", 85 + i, 900 + i, watched=50)
+    for i in range(4):
+        add_full(db, idea, "The tax code is old.", f"Tax code history {i}", 55 + i, 100 + i, watched=50)
+    db.commit()
+    out = learned.compute(db)
+    assert out["best_hook_style"] == "question"
+    assert learned.hook_bonus("Why is the sky blue?", out) > learned.hook_bonus("The sky is blue.", out)
+    assert learned.title_bonus("Why moons orbit?", out) > learned.title_bonus("Moon orbit facts", out)
+    assert len(out["winners"]) == len(out["losers"]) == 2
+
+
+def test_length_only_shortens_in_steps_and_respects_floor():
+    from app import learned
+    s = {"video_duration_seconds": 60, "auto_tune_length": True, "learned_preferences": {}}
+    assert learned.effective_duration(s) == 60
+    assert learned.next_duration(s, 35) == 50                    # one 10s step at a time
+    s["learned_preferences"] = {"duration_s": 40}
+    assert learned.effective_duration(s) == 40
+    assert learned.next_duration(s, 30) == 30
+    assert learned.next_duration(s, 45) is None                   # never lengthens
+    s["video_duration_seconds"] = 35                              # operator lowered it: learned can't exceed
+    assert learned.effective_duration(s) == 35
+    s["auto_tune_length"] = False
+    assert learned.effective_duration({**s, "video_duration_seconds": 60}) == 60
+
+
+def test_improvement_stores_learned_block(db):
+    idea = make_idea(db)
+    for i in range(7):
+        add_full(db, idea, "Why do cats purr?", f"t{i}", 80 + i, 100 * (i + 1), dur=60, watched=20.0)
+    db.commit()
+    ctx, _ = ctx_for(db, "analytics", "improvement", experiment_min_samples=3, video_duration_seconds=60)
+    out = ImprovementAgent().run(ctx).output
+    assert out["learned"]["duration_s"] == 50                      # viewers watch ~20s of 60s: step down 10s

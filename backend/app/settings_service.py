@@ -45,6 +45,7 @@ SPECS: dict[str, SettingSpec] = {
     "marketing_square_cut": SettingSpec(False, bool, "Also export a square 1080x1080 version for feeds (a few seconds of extra encoding)"),
     "experiment_min_samples": SettingSpec(6, int, "Videos needed per variant before an experiment can conclude", min=3, max=50),
     "auto_apply_learnings": SettingSpec(False, bool, "Apply a concluded experiment's winner to the defaults automatically"),
+    "auto_tune_length": SettingSpec(True, bool, "Let analytics shorten the target video length when viewers leave early (never longer, never under 30s)"),
     "learned_preferences": SettingSpec({}, dict, "Written by the Continuous Improvement agent"),
     "auto_publish": SettingSpec(False, bool, "Publish without human approval (keep off until quality is proven)"),
     "auto_review": SettingSpec(True, bool, "Decide approval from the QC score: at or above the score below is approved and published, under it rejected. Off = you review every video"),
