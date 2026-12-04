@@ -13,7 +13,7 @@ from pathlib import Path
 
 from app.agents._common import current_video, video_script, video_storyboard
 from app.config import get_settings
-from app import learning
+from app import learned, learning
 from app.media import tts
 from app.models import Voiceover
 from app.orchestrator.base import BaseAgent, PermanentError, StageContext, StageResult
@@ -83,7 +83,7 @@ class VoiceoverAgent(BaseAgent):
         if not narration.words:
             raise PermanentError("Narration produced no words")
 
-        limit = max(60, ctx.settings["video_duration_seconds"] * 2 + 6)
+        limit = max(60, learned.effective_duration(ctx.settings) * 2 + 6)
         if narration.duration_s > limit:
             raise PermanentError(f"Narration is {narration.duration_s:.1f}s, over the {limit}s limit")
 

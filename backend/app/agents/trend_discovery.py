@@ -12,6 +12,7 @@ from datetime import timedelta
 
 from sqlalchemy import func, select
 
+from app.learned import topic_bonus
 from app.models import TrendingTopic, VideoIdea
 from app.orchestrator.base import BaseAgent, StageContext, StageResult, TransientError
 from app.sources import reddit, rss, wikipedia, youtube
@@ -147,7 +148,8 @@ class TrendDiscoveryAgent(BaseAgent):
         fresh = [t for t in touched if t.decision != "rejected" and t.id not in recently_used
                  and (t.research_status == "none"
                       or (t.research_status == "failed" and (t.raw or {}).get("research_failed_at", "") < retry_after))]
-        fresh.sort(key=lambda t: t.trend_score or 0, reverse=True)
+        prefs = s.get("learned_preferences") or {}
+        fresh.sort(key=lambda t: (t.trend_score or 0) + 2 * topic_bonus(t.title, prefs), reverse=True)
         selected = fresh[: s["research_batch_size"]]
         for t in selected:
             t.research_status = "queued"

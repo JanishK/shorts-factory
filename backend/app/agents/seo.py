@@ -12,6 +12,7 @@ import re
 
 from app.agents._common import current_video, video_script
 from app.agents.research import numbers
+from app.learned import title_bonus
 from app.llm import get_client
 from app.models import ResearchRecord, ResearchSource, VideoIdea
 from app.orchestrator.base import BaseAgent, BudgetExceeded, StageContext, StageResult
@@ -105,6 +106,9 @@ class SeoAgent(BaseAgent):
                 titles.append(fallback)
         if not titles:
             titles = [script.hook[:TITLE_MAX]]
+        # Order by what has earned more views on this channel (stable: no data = unchanged).
+        prefs = ctx.settings.get("learned_preferences") or {}
+        titles.sort(key=lambda t: -title_bonus(t, prefs))
 
         summary = data["summary"].strip()
         if numbers(summary) - said or any(c in summary.lower() for c in CLICKBAIT):
