@@ -154,6 +154,36 @@ class KokoroBackend:
         return max(1.0, float(len(re.sub(r"[^A-Za-z0-9]", "", word))))
 
 
+# Spoken forms for words TTS gets wrong. Captions keep the original spelling.
+# Add your own as {"written": "spoken"} in <MEDIA_ROOT>/pronunciations.json.
+BUILTIN_PRONUNCIATIONS = {"C++": "C plus plus", "C#": "C sharp", "F#": "F sharp", "GIF": "jiff", "SQL": "sequel",
+                          "AI": "A I", "GPU": "G P U", "CPU": "C P U", "USB": "U S B", "iOS": "i O S",
+                          "Wi-Fi": "why fy", "vs.": "versus", "vs": "versus"}
+_custom: dict[str, str] = {}
+
+
+def load_pronunciations(path) -> None:
+    """Load user rules (they override the built-ins). Missing or bad files are ignored."""
+    _custom.clear()
+    try:
+        data = json.loads(Path(path).read_text())
+        _custom.update({str(k): str(v) for k, v in data.items()})
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def pronunciations() -> dict[str, str]:
+    return {**BUILTIN_PRONUNCIATIONS, **_custom}
+
+
+def spoken_form(text: str) -> str:
+    """Text as it is sent to the voice: rule terms replaced by how they are said."""
+    for written, said in sorted(pronunciations().items(), key=lambda kv: -len(kv[0])):
+        pat = r"(?<![\w])" + re.escape(written) + r"(?![\w])" if written[-1:].isalnum() else r"(?<![\w])" + re.escape(written)
+        text = re.sub(pat, said, text)
+    return text
+
+
 def split_sentences(text: str) -> list[str]:
     return [s.strip() for s in re.split(r"(?<=[.!?])\s+", text.strip()) if s.strip()]
 
@@ -182,7 +212,7 @@ def synthesize(text: str, backend: Backend, out: Path) -> Narration:
     pieces, words, t = [], [], 0.15
     pieces.append(np.zeros(int(0.15 * sr), np.float32))
     for i, sent in enumerate(split_sentences(text)):
-        audio = _trim(backend.sentence(sent), sr)
+        audio = _trim(backend.sentence(spoken_form(sent)), sr)
         dur = len(audio) / sr
         toks = sent.split()
         weights = [backend.weight(re.sub(r"[^\w'-]", "", w) or w) for w in toks]
@@ -223,4 +253,4 @@ def read_wav(path: Path) -> tuple[np.ndarray, int]:
 
 def cache_key(text: str, personality: str, speed: float, voice: str | None = None) -> str:
     spec = PERSONALITIES[personality]
-    return hashlib.sha256(json.dumps([text, spec, round(speed, 2), voice], sort_keys=True).encode()).hexdigest()[:24]
+    return hashlib.sha256(json.dumps([text, spec, round(speed, 2), voice, pronunciations()], sort_keys=True).encode()).hexdigest()[:24]

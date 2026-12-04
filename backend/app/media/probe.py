@@ -23,10 +23,10 @@ def probe(path: str, ffprobe: str = "ffprobe") -> dict:
 
 
 def media_stats(path: str, ffmpeg: str = "ffmpeg") -> dict:
-    """Integrated loudness, true peak, long silences and black stretches in one decode."""
+    """Integrated loudness, true peak, long silences, black and frozen stretches in one decode."""
     res = subprocess.run([ffmpeg, "-hide_banner", "-nostats", "-i", path,
                           "-af", "ebur128=peak=true,silencedetect=n=-45dB:d=1.0",
-                          "-vf", "blackdetect=d=0.5:pic_th=0.995:pix_th=0.03", "-f", "null", "-"],
+                          "-vf", "blackdetect=d=0.5:pic_th=0.995:pix_th=0.03,freezedetect=n=-60dB:d=2.0", "-f", "null", "-"],
                          capture_output=True, text=True)
     err = res.stderr
     summary = err[err.rfind("Summary:"):] if "Summary:" in err else ""
@@ -37,4 +37,5 @@ def media_stats(path: str, ffmpeg: str = "ffmpeg") -> dict:
         "lufs": to_f(i), "true_peak": to_f(tp),
         "silences": [float(x) for x in re.findall(r"silence_duration: ([\d.]+)", err)],
         "black": [float(x) for x in re.findall(r"black_duration:([\d.]+)", err)],
+        "frozen": [float(x) for x in re.findall(r"freeze_duration: ([\d.]+)", err)],
     }
