@@ -35,3 +35,21 @@ def test_outlier_ranking_uses_channel_median():
     vids += [{"channel": "big", "title": "x", "views": 10**6}]  # too few videos: skipped
     r = rank_outliers(vids)
     assert r[0]["views"] == 1000 and r[0]["multiple"] == 9.52 and len(r) == 5
+
+
+def test_hook_advice_mentions_leak_only_when_high():
+    from app import learned
+    assert "first 3 seconds" in learned.hook_advice({"hook_leak": 0.5})
+    assert "first 3 seconds" not in learned.hook_advice({"hook_leak": 0.1})
+
+
+def test_youtube_source_adds_outlier_multiple(monkeypatch):
+    from app.sources import youtube
+    items = [{"id": f"v{i}", "snippet": {"title": f"t{i}"}, "statistics": {"viewCount": str(v)}}
+             for i, v in enumerate([100, 100, 100, 100, 1000])]
+    monkeypatch.setattr(youtube, "_chart", lambda cat: {"items": items})
+    c = youtube.most_popular()
+    big = [x for x in c if x.raw["video_id"] == "v4"][0]
+    small = [x for x in c if x.raw["video_id"] == "v0"][0]
+    assert big.raw["outlier_multiple"] == 10.0 and small.raw["outlier_multiple"] == 1.0
+    assert big.signal > small.signal

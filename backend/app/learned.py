@@ -18,6 +18,7 @@ from sqlalchemy.orm import Session
 from app.learning import performance
 from app.models import Video, VideoAnalytics
 from app.sources.common import similarity
+from app.toolkit.retention import analyze
 
 MIN_GROUP = 3        # videos a hook/title style needs before it can be recommended
 MIN_VIDEOS = 6       # videos with analytics before topic winners/losers or length tuning
@@ -129,6 +130,18 @@ def compute(db: Session) -> dict:
             md, mw = median(d for d, _ in stats), median(w for _, w in stats)
             if mw / md < 0.6:   # the typical viewer leaves before 60% of the video
                 out["duration_suggestion_s"] = max(MIN_DURATION, round(mw * 1.4 / 5) * 5)
+    # Retention curves: how many viewers leave in the first 3 seconds, and where the usual cliff is.
+    leaks, cliffs = [], []
+    for v, *_ in data:
+        a = db.scalars(select(VideoAnalytics).where(VideoAnalytics.video_id == v.id, VideoAnalytics.snapshot == "7d")).first()
+        if a and a.retention_curve and v.duration_s:
+            r = analyze(a.retention_curve, v.duration_s)
+            if r:
+                leaks.append(r["hook_leak"])
+                cliffs.append(r["cliff_at_s"] / v.duration_s)
+    if len(leaks) >= MIN_VIDEOS:
+        out["hook_leak"] = round(median(leaks), 3)
+        out["cliff_at_ratio"] = round(median(cliffs), 2)
     return out
 
 
@@ -172,5 +185,8 @@ def topic_bonus(title: str, prefs: dict) -> int:
 
 def hook_advice(prefs: dict) -> str:
     s = prefs.get("best_hook_style")
-    return (f"On this channel, hooks that open with {HOOK_STYLES[s]} have held viewers best; prefer that style when it fits the facts. "
+    text = (f"On this channel, hooks that open with {HOOK_STYLES[s]} have held viewers best; prefer that style when it fits the facts. "
             if s in HOOK_STYLES else "")
+    if (prefs.get("hook_leak") or 0) > 0.35:
+        text += "Viewers usually leave within the first 3 seconds, so open with the single most surprising fact in under 8 words. "
+    return text

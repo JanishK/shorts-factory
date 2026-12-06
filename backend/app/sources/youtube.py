@@ -8,6 +8,7 @@ import httpx
 
 from app.config import get_settings
 from app.sources.common import Candidate, http_get
+from app.toolkit.outliers import rank_outliers
 
 CATEGORIES = {"27": "education", "28": "science & technology"}
 
@@ -39,13 +40,19 @@ def most_popular() -> list[Candidate]:
         data = _chart(None)
         charts = [("general", data)] if data is not None else []
     for cat, data in charts:
+        # Outlier multiple: views over the median of this chart, so a video that beats its
+        # peers counts for more than one that is simply big.
+        ranked = rank_outliers([{"channel": cat, "title": v["id"], "views": int(v.get("statistics", {}).get("viewCount", 0))}
+                                for v in data.get("items", [])])
+        multiple = {r["title"]: r["multiple"] for r in ranked}
         for v in data.get("items", []):
             views = int(v.get("statistics", {}).get("viewCount", 0))
+            m = multiple.get(v["id"], 1.0)
             out.append(Candidate(
                 title=v["snippet"]["title"], source_platform="youtube",
                 url=f"https://www.youtube.com/watch?v={v['id']}", category=cat,
                 summary=(v["snippet"].get("description") or "")[:400] or None,
-                signal=round(min(100.0, math.log10(max(views, 1)) * 15), 1),
-                raw={"video_id": v["id"], "views": views, "channel": v["snippet"].get("channelTitle")},
+                signal=round(min(100.0, math.log10(max(views, 1)) * 15 + min(15.0, 5 * math.log2(max(m, 1.0)))), 1),
+                raw={"video_id": v["id"], "views": views, "outlier_multiple": m, "channel": v["snippet"].get("channelTitle")},
             ))
     return out
