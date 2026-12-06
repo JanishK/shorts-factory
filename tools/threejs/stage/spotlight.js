@@ -411,18 +411,20 @@
       function EASEL_TILT() { return -0.08; }
       for (const sx of [-1, 1]) { const leg = add(K.roundedBox(0.08, 3.9, 0.05, 0.012, 2), wood, [sx * 2.1, 1.95, -0.08], easelG); leg.rotation.z = -sx * 0.04; }
       add(K.roundedBox(4.9, 0.06, 0.16, 0.012, 2), wood, [0, 2.8, 0.04], easelG);
-      const dotCard = cutout(dotArt(), { res: 150, seed: 3, thick: 0.05 });
+      const dotCard = cutout(dotArt(), { res: 420, seed: 3, thick: 0.05 });
       const dotG = onSlot(dotCard, Z.actor, -1, 1.3);
-      const eyes = [-1, 1].map((s) => { const e = cutout(eyeArt(), { res: 220, seed: 4, thick: 0.02, parent: dotCard }); e.position.set(s * 0.34, 1.12, 0.045); return e; });
-      const mouth = cutout(mouthArt(), { res: 200, seed: 6, thick: 0.02, parent: dotCard }); mouth.position.set(0, 0.62, 0.045);
+      const eyes = [-1, 1].map((s) => { const e = cutout(eyeArt(), { res: 520, seed: 4, thick: 0.02, parent: dotCard }); e.position.set(s * 0.34, 1.12, 0.045); return e; });
+      const mouth = cutout(mouthArt(), { res: 520, seed: 6, thick: 0.02, parent: dotCard }); mouth.position.set(0, 0.62, 0.045);
       // --- the cast of each scene
       const UP = (x) => x.replace(/[^\u0370-\u03ff]+/g, (m) => m.toUpperCase());   // capitals, but Greek letters stay as said (β, not Β)
       const EASEL = { w: 4.6, h: 1.9, y: 3.85, tilt: -0.08 }, CPX = 280;
+      // each scene's world (space, ocean, city, desert, forest, lab, ancient, mountains, or the plain painted night)
+      const ENVS = window.STAGE_ENVS({ K, THREE, ell, rect, round, hull, strip, label, mixHex, lighten, darken, FW, FH, TAU, nz, SC });
       const sceneObjs = SC.map((s, i) => {
-        const tpl = s.template || 'icon', side = i % 2 ? -1 : 1, o = { s, i, tpl, side, all: [] };
-        const back = cutout([{ draw: paintBack(i, 0) }, { pts: rect(-FW / 2, 0, FW / 2, FH) }], { res: 60, seed: 30 + i, thick: 0.04 }); back.position.z = Z.wall + (i % 2) * 0.03; o.back = back;
-        const far = cutout(hillArt(i, 'far'), { res: 60, seed: 50 + i }); far.position.z = Z.mid; o.far = far;
-        const near = cutout(hillArt(i, 'near'), { res: 60, seed: 70 + i }); near.position.z = Z.front; o.near = near;
+        const tpl = s.template || 'icon', side = i % 2 ? -1 : 1, o = { s, i, tpl, side, all: [] }, env = ENVS.of(i); o.env = env;
+        const back = cutout([{ draw: env ? env.back(i) : paintBack(i, 0) }, { pts: rect(-FW / 2, 0, FW / 2, FH) }], { res: 110, seed: 30 + i, thick: 0.04 }); back.position.z = Z.wall + (i % 2) * 0.03; o.back = back;
+        const far = cutout(env ? env.far(i) : hillArt(i, 'far'), { res: 110, seed: 50 + i }); far.position.z = Z.mid; o.far = far;
+        const near = cutout(env ? env.near(i) : hillArt(i, 'near'), { res: 120, seed: 70 + i }); near.position.z = Z.front; o.near = near;
         o.all.push(back, far, near);
         const big = tpl === 'big_number', mascot = tpl === 'mascot';
         if (!mascot) {
@@ -469,8 +471,9 @@
       const starts = WORDS.map((w) => w.start), ends = WORDS.map((w) => w.end);
       const speaking = (t) => { let lo = 0, hi = starts.length; while (lo < hi) { const m = (lo + hi) >> 1; if (starts[m] <= t) lo = m + 1; else hi = m; } const i = lo - 1; return i >= 0 && t < ends[i] + 0.05; };
       const posesOf = (tpl) => (tpl === 'mascot' ? [-0.2, 1.35] : [-1.55, 0.8]);   // [x, scale]
-      const tintKeys = [[0, rgb(TINT(0))]], hlKeys = [[0, 0.75]];
-      SC.forEach((s, i) => { if (i) { tintKeys.push([s.start_s - 0.3, rgb(TINT(i - 1))], [s.start_s + 0.6, rgb(TINT(i)), 'inOut']); } });
+      const SCENE_TINT = (i) => (sceneObjs[i].env ? mixHex(TINT(i), sceneObjs[i].env.light, 0.6) : TINT(i));
+      const tintKeys = [[0, rgb(SCENE_TINT(0))]], hlKeys = [[0, 0.75]];
+      SC.forEach((s, i) => { if (i) { tintKeys.push([s.start_s - 0.3, rgb(SCENE_TINT(i - 1))], [s.start_s + 0.6, rgb(SCENE_TINT(i)), 'inOut']); } });
       const washTint = K.track(tintKeys);
       const sceneAt = (t) => { for (let i = 0; i < SC.length; i++) if (t < SC[i].end_s) return i; return SC.length - 1; };
       const mixHexRgb = (a, b, k) => mix3(rgb(a), rgb(b), k);
@@ -488,7 +491,7 @@
       BEATS[0].t0 = 0; BEATS[BEATS.length - 1].t1 = Math.max(D, BEATS[BEATS.length - 1].t1);
       const beatAt = (t) => { for (let k = 0; k < BEATS.length; k++) if (t < BEATS[k].t1) return k; return BEATS.length - 1; };
       const GOLD = '#e8b730', GREEN = '#3bbf5a', RED = '#d8433b', PAPER = '#f4ecd6';
-      const sub = (art, parent, o = {}) => { const m = cutout(art, Object.assign({ res: 140, seed: 9, thick: 0.04, parent }, o)); return m; };
+      const sub = (art, parent, o = {}) => { const m = cutout(art, Object.assign({ res: 220, seed: 9, thick: 0.04, parent }, o)); return m; };
       const quest = (sz, col) => [{ pts: ell(0, 0, sz * 0.62, sz * 0.62, 26), fill: col }, { draw: (c) => label(c, '?', 0, -sz * 0.04, sz * 1.05, '800 100px "Playfair Display"', DK) }];
       const bang = (sz, col) => [{ pts: ell(0, 0, sz * 0.62, sz * 0.62, 26), fill: col }, { draw: (c) => label(c, '!', 0, -sz * 0.02, sz * 1.05, '800 100px "Playfair Display"', DK) }];
 
@@ -713,7 +716,7 @@
         atX = x1; return { x0, x1, move };
       });
       const footArt = () => [{ pts: ell(0, 0, 0.3, 0.12, 16), fill: darken(PAL.mascot, 0.35) }];
-      const feet = [-1, 1].map((sd) => { const f = cutout(footArt(), { res: 160, seed: 7, thick: 0.04, parent: dotG }); f.position.set(sd * 0.42, 0.11, 0.04); return f; });
+      const feet = [-1, 1].map((sd) => { const f = cutout(footArt(), { res: 360, seed: 7, thick: 0.04, parent: dotG }); f.position.set(sd * 0.42, 0.11, 0.04); return f; });
       // when the easel is on stage: every non-mascot scene, and a mascot scene from a beat that says a number
       const EASEL_ON = [];
       SC.forEach((s) => { if ((s.template || 'icon') !== 'mascot') EASEL_ON.push([s.start_s, s.end_s]); });
@@ -721,6 +724,7 @@
       EASEL_ON.sort((a, b) => a[0] - b[0]);
       const EON = []; EASEL_ON.forEach((iv) => { const l = EON[EON.length - 1]; if (l && iv[0] <= l[1] + 0.8) l[1] = Math.max(l[1], iv[1]); else EON.push(iv.slice()); });
       const easelUp = (t) => Math.max(0, ...EON.map(([a, b]) => (a <= 0.05 ? 1 : seg(t, a - 0.1, a + 0.45, E.out)) * (b >= D - 0.05 ? 1 : 1 - seg(t, b - 0.1, b + 0.45, E.in))));
+      const CAM = JOB.camera_moves === false ? null : window.STAGE_SHOTS({ K, BEATS, SC, D, FPS: JOB.fps || 30, easelUp });
       const MOOD = { danger: ['#ff3a2a', 1.15], sleep: ['#3d55d6', 0.5], money: ['#ffc23a', 1.1], idea: ['#fff0b8', 1.2], celebrate: [null, 1.2], love: ['#ff6f9a', 1.0], travel: ['#7fc0ff', 1.0] };
 
       return {
@@ -728,9 +732,10 @@
           const lag = 0.14 * Math.exp(-2.2 * t) * Math.sin(TAU * 0.85 * t + 0.6);
           curtains[0].userData.set(OPEN_X, lag); curtains[1].userData.set(OPEN_X, lag);
           const u = t / D;
-          // one slow move from the stalls: a little left to start, easing back and across, then in and up with the action
-          K.look(camera, [0.55 - 1.0 * K.smooth(0, 0.6, u) + 0.35 * u, 3.5 + 1.1 * u, 14.6 - 1.7 * K.smooth(0.15, 1, u)], [0.05, 3.2 + 0.7 * u, -1.5]);
-          K.focus(camera, [0, 3.2, -1.5], 0.01);
+          if (!CAM) {   // one slow move from the stalls: a little left to start, easing back and across, then in and up with the action
+            K.look(camera, [0.55 - 1.0 * K.smooth(0, 0.6, u) + 0.35 * u, 3.5 + 1.1 * u, 14.6 - 1.7 * K.smooth(0.15, 1, u)], [0.05, 3.2 + 0.7 * u, -1.5], 40);
+            K.focus(camera, [0, 3.2, -1.5], 0.01);
+          }
 
           const iNow = sceneAt(t), sNow = SC[iNow], tplNow = sNow.template || 'icon';
           sceneObjs.forEach((o) => {
@@ -794,6 +799,10 @@
           const blink = act === 'sleep' && !moving ? 0.1 : (t % 3.1) < 0.12 ? 0.1 : act === 'surprise' && lt < 1.2 ? 1.3 : 1; eyes.forEach((m) => { m.scale.y = blink; m.scale.x = blink > 1 ? 1.2 : 1; });
           const open = act === 'sleep' ? 0.05 : speaking(t) ? 0.35 + 0.65 * Math.abs(Math.sin(t * 22)) : 0.15; mouth.scale.set(1 - 0.25 * open, 0.3 + 0.9 * open, 1);
           smallThings(t, bNow, { x, top: (y + 2.05) * scE, sc: scE, moving: walking, dir });
+          if (CAM) {   // the shot of this beat, cut on the beat and moving inside it
+            const c = CAM.at(t, { dx: x, dy: y * scE, ds: scE, hy: aimY });
+            K.look(camera, c.pos, c.at, c.fov, c.roll); K.focus(camera, c.at, 0.01);
+          }
 
           // ---- the lighting plot
           let wl = 0.4 * (1 - 0.45 * Math.max(...SC.map((s, i) => (i ? Math.sin(Math.PI * seg(t, s.start_s - 0.3, s.start_s + 0.7)) : 0)))), wc = washTint(t);

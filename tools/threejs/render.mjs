@@ -35,7 +35,7 @@ const FONTS = { "oswald-500.woff2": "node_modules/@fontsource/oswald/files/oswal
 const STAGE_PAGE = `<!doctype html><meta charset=utf-8><style>@font-face{font-family:Oswald;font-weight:500;src:url(/fonts/oswald-500.woff2)}@font-face{font-family:Oswald;font-weight:700;src:url(/fonts/oswald-700.woff2)}@font-face{font-family:"Playfair Display";font-weight:800;src:url(/fonts/playfair-800.woff2)}</style><canvas id=c></canvas><script type=importmap>{"imports":{"three":"/three/three.module.js"}}</script><script type=module>
 import * as THREE from "three"; window.THREE = THREE;
 window.JOB = await (await fetch("/job.json")).json();
-for (const s of ["/stage/stage.js", "/stage/spotlight.js"]) await new Promise((r, j) => { const e = document.createElement("script"); e.src = s; e.onload = r; e.onerror = j; document.body.appendChild(e); });
+for (const s of ["/stage/stage.js", "/stage/envs.js", "/stage/camera.js", "/stage/spotlight.js"]) await new Promise((r, j) => { const e = document.createElement("script"); e.src = s; e.onload = r; e.onerror = j; document.body.appendChild(e); });
 const c = document.getElementById("c"), q = new URLSearchParams(location.search);
 window.S = await K.run(c, STYLES[0], { samples: +q.get("samples"), width: +q.get("w"), height: +q.get("h") });
 window.seekJpeg = (t, quality) => { S.seek(t); return c.toDataURL("image/jpeg", quality).slice(23); };
