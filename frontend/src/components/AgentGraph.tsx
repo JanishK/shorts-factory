@@ -139,7 +139,6 @@ export function AgentGraph({ agents, runs, render = [], titles = {}, selected, o
   const down = (e: React.PointerEvent) => {
     pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
     moved.current = 0; setDragging(true);
-    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
     if (pointers.current.size === 2) { const [a, b] = [...pointers.current.values()]; pinch.current = { d: Math.hypot(a.x - b.x, a.y - b.y), k: view.k }; }
   };
   const move = (e: React.PointerEvent) => {
@@ -155,7 +154,7 @@ export function AgentGraph({ agents, runs, render = [], titles = {}, selected, o
     }
     const dx = cur.x - prev.x, dy = cur.y - prev.y;
     moved.current += Math.abs(dx) + Math.abs(dy);
-    if (moved.current > 4) { setTouched(true); setView((v) => ({ ...v, x: v.x + dx, y: v.y + dy })); }
+    if (moved.current > 4) { if (!(e.currentTarget as HTMLElement).hasPointerCapture(e.pointerId)) (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId); setTouched(true); setView((v) => ({ ...v, x: v.x + dx, y: v.y + dy })); }
   };
   const up = (e: React.PointerEvent) => {
     pointers.current.delete(e.pointerId); pinch.current = null;
