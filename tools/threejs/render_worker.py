@@ -22,6 +22,22 @@ HERE = Path(__file__).resolve().parent
 TASK = "ShortsFactory3D"
 SYSTEM = platform.system()
 ALERTS = HERE.parent.parent / "ops" / "alerts.md"
+REMOTION = HERE.parent / "remotion"
+
+
+def pick_backend(name: str | None) -> str:
+    """`remotion` or `threejs` (default). Old Blender-era values and anything unknown mean threejs."""
+    name = (name or os.environ.get("SHORTS_RENDER_BACKEND") or "threejs").lower()
+    return "remotion" if name == "remotion" else "threejs"
+
+
+def chromium_for_remotion(node: str) -> str | None:
+    """Remotion reuses the Chromium that Playwright installed for the Three.js renderer, so nothing extra is downloaded."""
+    if os.environ.get("CHROMIUM_BIN"):
+        return os.environ["CHROMIUM_BIN"]
+    r = subprocess.run([node, "-e", "console.log(require('playwright').chromium.executablePath())"], cwd=HERE, capture_output=True, text=True)
+    path = r.stdout.strip()
+    return path if r.returncode == 0 and path and Path(path).exists() else None
 
 
 def alert(msg: str) -> None:
@@ -44,11 +60,12 @@ def find_ffmpeg() -> str | None:
     return next((c for c in cands if c and Path(c).exists()), None)
 
 
-def render_job(node: str, job: Path, done: Path, timeout: int, verify: bool, samples: int | None) -> bool:
+def render_job(node: str, job: Path, done: Path, timeout: int, verify: bool, samples: int | None, backend: str = "threejs") -> bool:
     key = job.stem
     out, part, err = done / f"{key}.mp4", done / f"{key}.part.mp4", done / f"{key}.error"
     report, progress = done / f"{key}.report.json", done / f"{key}.progress.json"
-    cmd = [node, str(HERE / "render.mjs"), "--job", str(job), "--output", str(part), "--progress", str(progress)]
+    script = REMOTION / "render.mjs" if backend == "remotion" else HERE / "render.mjs"
+    cmd = [node, str(script), "--job", str(job), "--output", str(part), "--progress", str(progress)]
     ffmpeg = find_ffmpeg()
     if ffmpeg:
         cmd += ["--ffmpeg", ffmpeg]
@@ -56,15 +73,24 @@ def render_job(node: str, job: Path, done: Path, timeout: int, verify: bool, sam
         cmd += ["--samples", str(samples)]
     if verify:  # renders four preview stills first and fails the job if the picture is empty
         cmd += ["--verify", "--report", str(report), "--preview-dir", str(done / f"{key}_previews")]
+    env = dict(os.environ)
+    if backend == "remotion" and not env.get("CHROMIUM_BIN"):
+        chromium = chromium_for_remotion(node)
+        if chromium:
+            env["CHROMIUM_BIN"] = chromium
     t0 = time.time()
-    print(f"[3d] rendering {key} ...", flush=True)
+    print(f"[3d] rendering {key} with {backend} ...", flush=True)
     try:
-        res = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+        res = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, env=env)
         log = (res.stdout or "") + (res.stderr or "")
         ok = res.returncode == 0 and part.exists() and part.stat().st_size > 0
     except subprocess.TimeoutExpired:
         ok, log = False, f"The renderer took longer than {timeout // 60} minutes"
     progress.unlink(missing_ok=True)
+    if not ok and backend == "remotion":   # Remotion trouble should never cost a Short its 3D look: try the Three.js renderer
+        part.unlink(missing_ok=True)
+        alert(f"Remotion render {key[:8]} failed, retrying with the Three.js renderer. {log.strip()[-150:]}")
+        return render_job(node, job, done, timeout, verify, samples, "threejs")
     if ok:
         part.replace(out)
         err.unlink(missing_ok=True)
@@ -83,7 +109,7 @@ def render_job(node: str, job: Path, done: Path, timeout: int, verify: bool, sam
     return False
 
 
-def process(media: Path, node: str, timeout: int, verify: bool = True, samples: int | None = None) -> int:
+def process(media: Path, node: str, timeout: int, verify: bool = True, samples: int | None = None, backend: str = "threejs") -> int:
     jobs, done = media / "render3d" / "jobs", media / "render3d" / "done"
     done.mkdir(parents=True, exist_ok=True)
     lock = media / "render3d" / ".lock"
@@ -98,13 +124,13 @@ def process(media: Path, node: str, timeout: int, verify: bool = True, samples: 
             if (done / f"{job.stem}.mp4").exists() or (done / f"{job.stem}.error").exists():
                 continue
             lock.touch()
-            n += render_job(node, job, done, timeout, verify, samples)
+            n += render_job(node, job, done, timeout, verify, samples, backend)
     finally:
         lock.unlink(missing_ok=True)
     return n
 
 
-def setup_packages() -> str | None:
+def setup_packages(backend: str = "threejs") -> str | None:
     """Install the renderer's npm packages and its Chromium (free, about 150 MB). Returns the node path."""
     node = find_node()
     npm = (shutil.which("npm") or str(Path(node).with_name("npm"))) if node else None
@@ -112,12 +138,16 @@ def setup_packages() -> str | None:
         return None
     subprocess.run([npm, "ci", "--no-audit", "--no-fund"], cwd=HERE, check=True)
     subprocess.run([node, "node_modules/playwright/cli.js", "install", "chromium"], cwd=HERE, check=True)
+    if backend == "remotion":   # about 100 MB more; no second browser is downloaded
+        subprocess.run([npm, "ci", "--no-audit", "--no-fund"], cwd=REMOTION, check=True)
     return node
 
 
-def schedule(media: Path, at: str) -> str:
+def schedule(media: Path, at: str, backend: str = "threejs") -> str:
     hh, mm = at.split(":")
     cmd = [sys.executable, str(Path(__file__).resolve()), "--media", str(media)]
+    if backend == "remotion":
+        cmd += ["--backend", "remotion"]
     if SYSTEM == "Windows":
         tr = " ".join(f'"{c}"' for c in cmd)
         subprocess.run(["schtasks", "/Create", "/F", "/SC", "DAILY", "/ST", at, "/TN", TASK, "/TR", tr], check=True)
@@ -153,26 +183,31 @@ def main() -> int:
     ap.add_argument("--watch", action="store_true", help="keep running and pick up new jobs")
     ap.add_argument("--setup", action="store_true", help="install the packages and schedule a nightly run")
     ap.add_argument("--at", default="01:00", help="nightly run time for --setup (24h HH:MM)")
+    ap.add_argument("--backend", help="threejs (default) or remotion; also SHORTS_RENDER_BACKEND. Old values count as threejs")
     # accepted and ignored so old schedules that still pass the Blender options keep working
-    for legacy in ("--backend", "--blender", "--engine"):
+    for legacy in ("--blender", "--engine"):
         ap.add_argument(legacy, help=argparse.SUPPRESS)
     a = ap.parse_args()
     media = Path(a.media).resolve()
+    backend = pick_backend(a.backend)
     if a.setup:
-        node = setup_packages()
+        node = setup_packages(backend)
         if not node:
             print("Node.js was not found. Install it (macOS: brew install node; Windows: https://nodejs.org), then run this again.")
             return 1
-        print(f"[setup] Three.js renderer ready (node: {node})")
-        print(f"[setup] scheduled: {schedule(media, a.at)}")
+        print(f"[setup] {backend} renderer ready (node: {node})")
+        print(f"[setup] scheduled: {schedule(media, a.at, backend)}")
         print(f"[setup] media folder: {media}\n[setup] next: in the dashboard, Settings > Renderer > 3d")
         return 0
     node = find_node()
     if not node or not (HERE / "node_modules").exists():
         print("The Three.js renderer is not set up. Run with --setup first.")
         return 1
+    if backend == "remotion" and not (REMOTION / "node_modules").exists():
+        print("The Remotion renderer is not set up. Run with --setup --backend remotion first.")
+        return 1
     while True:
-        process(media, node, a.timeout_min * 60, not a.no_verify, a.samples or None)
+        process(media, node, a.timeout_min * 60, not a.no_verify, a.samples or None, backend)
         if not a.watch:
             return 0
         time.sleep(60)
