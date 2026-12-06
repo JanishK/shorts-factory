@@ -25,6 +25,7 @@ from app.llm import ClaudeClient, claude_for_agent, get_client
 from app.models import ResearchRecord, Script, Video, VideoIdea
 from app.orchestrator.base import BaseAgent, PermanentError, StageContext, StageResult, TransientError
 from app.agents.research import numbers
+from app.toolkit.hookscore import score_hook
 
 WORDS_PER_SECOND = 2.5
 BANNED = ("did you know", "in today's video", "let's dive", "dive into", "buckle up", "mind-blowing", "mind blowing",
@@ -146,7 +147,7 @@ class ScriptwriterAgent(BaseAgent):
                 ctx.log("info", f"candidate {i + 1}: {'passes' if not p else '; '.join(p)}")
             passing = [c for p, c in scored if not p]
             if passing:
-                best = min(passing, key=lambda c: (-learned.hook_bonus(c["hook"], prefs), len(c["hook"].split())))
+                best = min(passing, key=lambda c: (-learned.hook_bonus(c["hook"], prefs), -score_hook(c["hook"])["score"], len(c["hook"].split())))
                 best, extra = self._expand(ctx, llm, best, facts, duration, target)
                 return self._save(ctx, idea, best, duration, cost + extra)
             problems_seen = [p for p, _ in scored] or [["the reply contained no candidate scripts"]]
