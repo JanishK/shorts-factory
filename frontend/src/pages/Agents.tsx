@@ -3,6 +3,7 @@ import { Play } from "lucide-react";
 import { patch, post, useApi, type AgentInfo, type Idea, type RenderProgress, type Run } from "../api";
 import { Badge, Card, ErrorBox, PageHeader, ago } from "../components/ui";
 import { RunList } from "../components/RunList";
+import { AgentActivityPanel } from "../components/AgentActivity";
 import { AgentGraph, STATE_STYLE, rgbVar } from "../components/AgentGraph";
 
 export default function Agents() {
@@ -69,6 +70,7 @@ export default function Agents() {
             <div><dt className="text-zinc-500">Avg time</dt><dd className="tabular-nums text-zinc-300">{chosen.avg_duration_ms === null ? "—" : `${(chosen.avg_duration_ms / 1000).toFixed(1)}s`}</dd></div>
           </dl>
           {chosen.last_error && <p className="mt-3 rounded bg-ink-850 px-2 py-1 text-xs text-zinc-400">Last message: {chosen.last_error}</p>}
+          <AgentActivityPanel key={chosen.key} agentKey={chosen.key} />
           <div className="mt-3 flex flex-wrap gap-1">{chosen.uses_paid_api && <Badge tone="red">paid API</Badge>}{chosen.requires.map((r) => <Badge key={r} tone="zinc">{r}</Badge>)}</div>
         </Card>
       )}

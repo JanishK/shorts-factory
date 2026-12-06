@@ -195,3 +195,24 @@ export interface Video {
   file_path: string | null;
   created_at: string;
 }
+
+export interface ActivityItem {
+  id: number;
+  run_id: number | null;
+  title: string;
+  stage: string;
+  status: string;
+  run_status: string;
+  error: string | null;
+  link: string;
+  run_link: string | null;
+  at: string;
+}
+
+export interface AgentActivity {
+  agent: string;
+  done: ActivityItem[];
+  working: ActivityItem[];
+  queued: ActivityItem[];
+  review: ActivityItem[];
+}

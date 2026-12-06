@@ -11,7 +11,7 @@ from app.api.serializers import execution, row, run as run_json
 from app.config import get_settings
 from app.media import render3d
 from app.integrations import INTEGRATIONS, resolve, status as integ_status
-from app.models import Agent, AgentExecution, PipelineRun, VideoIdea, WorkerHeartbeat
+from app.models import Agent, AgentExecution, PipelineRun, Video, VideoIdea, WorkerHeartbeat
 from app.orchestrator import engine
 from app.orchestrator.pipelines import PIPELINES
 from app.orchestrator.registry import REGISTRY
@@ -78,6 +78,58 @@ def render3d_progress():
 
 class AgentPatch(BaseModel):
     enabled: bool
+
+
+def _activity_item(ex: AgentExecution, idea_titles: dict[int, str]) -> dict:
+    run = ex.run
+    title = idea_titles.get(run.video_idea_id) if run.video_idea_id else None
+    title = title or f"{run.kind.capitalize()} run #{run.id}"
+    link = f"/studio?video={run.video_id}" if run.video_id else f"/runs/{run.id}"
+    return {
+        "id": ex.id, "run_id": run.id, "title": title, "stage": ex.stage, "status": ex.status,
+        "run_status": run.status, "error": ex.error, "link": link, "run_link": f"/runs/{run.id}",
+        "at": (ex.finished_at or ex.started_at or ex.created_at).isoformat(),
+    }
+
+
+@router.get("/agents/{key}/activity")
+def agent_activity(key: str, db: DB, limit: int = 8):
+    """What one agent has done, has queued, is working on, and what needs the owner's review."""
+    a = db.scalar(select(Agent).where(Agent.key == key))
+    if a is None:
+        raise HTTPException(404, "Unknown agent")
+    limit = max(1, min(limit, 30))
+
+    def fetch(*conds, order, n=limit):
+        q = (select(AgentExecution).options(selectinload(AgentExecution.run))
+             .where(AgentExecution.agent_id == a.id, *conds).order_by(order).limit(n))
+        return list(db.scalars(q))
+
+    live = ~PipelineRun.status.in_(("cancelled", "succeeded"))
+    done = fetch(AgentExecution.status == "succeeded", order=AgentExecution.finished_at.desc())
+    working = fetch(AgentExecution.status.in_(("running", "retrying")), order=AgentExecution.id.desc())
+    queued = fetch(AgentExecution.status.in_(("pending", "waiting")),
+                   AgentExecution.pipeline_run_id.in_(select(PipelineRun.id).where(PipelineRun.status.in_(("queued", "running")))),
+                   order=AgentExecution.id.asc())
+    review = fetch(AgentExecution.status.in_(("failed", "not_connected")),
+                   AgentExecution.pipeline_run_id.in_(select(PipelineRun.id).where(live)),
+                   order=AgentExecution.id.desc())
+    seen = {e.id for e in review}
+    review += [e for e in fetch(AgentExecution.status == "succeeded",
+                                AgentExecution.pipeline_run_id.in_(select(PipelineRun.id).where(PipelineRun.status == "awaiting_approval")),
+                                order=AgentExecution.id.desc()) if e.id not in seen]
+    # Videos waiting for a human decision belong to the agents that hand them over.
+    video_review = []
+    if key in ("quality_control", "publisher"):
+        for v in db.scalars(select(Video).where(Video.status == "awaiting_approval").order_by(Video.id.desc()).limit(limit)):
+            video_review.append({"id": -v.id, "run_id": None, "title": v.chosen_title or f"Video #{v.id}", "stage": "approval",
+                                 "status": "awaiting_approval", "run_status": "awaiting_approval", "error": None,
+                                 "link": f"/studio?video={v.id}", "run_link": None, "at": v.created_at.isoformat()})
+    ids = {e.run.video_idea_id for e in done + working + queued + review if e.run.video_idea_id}
+    titles = {i.id: i.title for i in db.scalars(select(VideoIdea).where(VideoIdea.id.in_(ids)))} if ids else {}
+    out = lambda xs: [_activity_item(e, titles) for e in xs]
+    return {"agent": a.key, "done": out(done), "working": out(working), "queued": out(queued),
+            "review": video_review + out(review)}
 
 
 @router.patch("/agents/{key}")
