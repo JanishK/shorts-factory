@@ -37,6 +37,7 @@ change it). Then Dashboard > Settings > **Renderer** > `3d`. Render the queue no
   picks it from the scene's spoken words (keywords, free, no model) and writes `"env"` on the scene (job version 3);
   older jobs pick one from the beats' topic icons. Every world has tall set pieces at the edges (rocket, lighthouse,
   street lamps, cacti, trees, giant flask, columns, snowy firs) so the moving camera shows depth between the layers.
+- Optional renderer: `tools/remotion` (same look, rendered by Remotion; see its README).
 - `classic`: the plain port of the Blender scene below (`SHORTS_3D_LOOK=classic` or `--look classic`).
 
 ## What is in the classic video
