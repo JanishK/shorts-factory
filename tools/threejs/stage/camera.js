@@ -1,5 +1,5 @@
 // Camera for the Spotlight Stage: a shot per beat, cut on the beat, and the camera moving inside every shot
-// (dolly, orbit, push-in, tilt, tracking, low and high angles). Turn it off with "camera_moves": false in the job
+// (pull-back reveal, dolly zoom, crane up and land, dolly, orbit, push-in, tilt, tracking, low and high angles). Turn it off with "camera_moves": false in the job
 // (the old single slow move from the stalls).
 // window.STAGE_SHOTS(helpers) -> { shots, at(t, actor) -> { pos, at, fov, roll } }
 //   actor: { dx, dy, ds, hy }  Dot's x, hop height and scale, and the height of what hangs in the flies right now.
@@ -10,8 +10,8 @@ window.STAGE_SHOTS = function (h) {
   // from above would put the card in front of Dot, so they are only used while it is away.
   const HIT = new Set(['surprise', 'danger']), CLOSE = new Set(['think', 'sleep', 'love']), MOVE = new Set(['walk', 'run']);
   const PROP = new Set(['money', 'time', 'idea', 'build', 'grow', 'shrink', 'travel', 'celebrate', 'look']);
-  const CYCLE = { easel: ['medium', 'tilt', 'orbit', 'close', 'two'], open: ['medium', 'low', 'high', 'tilt', 'close', 'two'] };
-  const PROP_CYCLE = { easel: ['tilt', 'two', 'orbit'], open: ['tilt', 'low', 'two'] };
+  const CYCLE = { easel: ['medium', 'crane', 'tilt', 'pullback', 'close', 'two'], open: ['medium', 'crane', 'low', 'pullback', 'high', 'tilt', 'close', 'two'] };
+  const PROP_CYCLE = { easel: ['crane', 'tilt', 'two'], open: ['crane', 'tilt', 'low', 'two'] };
   const shots = [];
   let side = 1, n = 0;
   const add = (type, t0, t1, b) => {
@@ -23,16 +23,19 @@ window.STAGE_SHOTS = function (h) {
     const easel = easelUp(Math.min(b.t1, b.t0 + 0.6)) > 0.4 ? 'easel' : 'open';
     const newScene = k > 0 && BEATS[k - 1].si !== b.si;
     let type;
-    if (k === 0) type = 'wide';
+    const dur0 = b.t1 - b.t0, last = k === BEATS.length - 1;
+    if (k === 0) type = 'pullback';                                    // open on Dot and pull back to reveal the stage
     else if (b.number) type = 'card';                                  // a number being said: the easel card must be readable
-    else if (newScene) type = (b.si % 2 ? 'orbit' : 'wide');           // a new place: show the whole new set
+    else if (newScene) type = b.si % 2 && dur0 >= 2.6 ? 'crane' : 'pullback';   // a new place: reveal the whole new set
+    else if (last) type = 'pullback';                                  // the ending pulls away
     else if (MOVE.has(b.action)) type = 'track';
-    else if (HIT.has(b.action)) type = 'hit';
+    else if (HIT.has(b.action) || b.action === 'think') type = 'dollyzoom';   // the vertigo move for shocks, danger and mysteries
     else if (CLOSE.has(b.action)) type = 'close';
     else if (PROP.has(b.action)) type = PROP_CYCLE[easel][n++ % PROP_CYCLE[easel].length];
     else type = CYCLE[easel][n++ % CYCLE[easel].length];
     const dur = b.t1 - b.t0;
-    if (dur > 4.6 && !['card', 'track', 'hit'].includes(type)) {      // a long phrase gets a second angle half way
+    if (type === 'crane' && dur < 2.4) type = 'pullback';             // a crane needs time to go up and land
+    if (dur > 4.6 && !['card', 'track', 'dollyzoom', 'crane'].includes(type)) {      // a long phrase gets a second angle half way
       const mid = b.t0 + dur / 2; add(type, b.t0, mid, b);
       add(CYCLE[easel][n++ % CYCLE[easel].length], mid, b.t1, b);
     } else add(type, b.t0, b.t1, b);
@@ -50,6 +53,21 @@ window.STAGE_SHOTS = function (h) {
     switch (s.type) {
       case 'wide':   // the whole stage from the stalls, slowly pushing in and drifting across
         pos = [sd * (0.6 - 1.1 * e), 3.7 + 0.3 * e, 14.9 - 1.4 * e]; tgt = [0.05, 3.7 + 0.15 * e, -1.5]; break;
+      case 'pullback': {   // starts tight on Dot and pulls back (and up) to the whole stage: a reveal
+        const k = E.inOut(seg(u, 0, 0.85)), w = [sd * 0.4, 3.8, 14.6], c = [dx + sd * 0.3, 1.25 * ds + 0.2, -0.5 + 4.6 * ds];
+        pos = lerp3(c, w, k); tgt = lerp3([dx, 1.05 * ds + 0.4 * dy, -0.5], [0.05, 3.7, -1.5], k); fov = K.lerp(34, 40, k); break;
+      }
+      case 'dollyzoom': {  // dolly in while the lens widens: Dot stays the same size, the world behind stretches away
+        const k = E.inOut(seg(u, 0, 0.9)), d0 = 10.5 * ds, d1 = 4.4 * ds, d = K.lerp(d0, d1, k), f0 = 20;
+        fov = 2 * Math.atan(Math.tan(f0 * Math.PI / 360) * d0 / d) * 180 / Math.PI;
+        pos = [dx + sd * 0.25, 1.1 * ds + 0.15, -0.5 + d]; tgt = [dx, 1.05 * ds + 0.3 * dy, -0.5];
+        roll = s.action === 'danger' ? 0.07 * sd * k : 0; break;
+      }
+      case 'crane': {      // a crane: rises over the stage looking down, then lands low on the other side of Dot
+        const up = Math.sin(Math.PI * K.clamp(u * 1.05)), k = E.inOut(u);
+        pos = [sd * K.lerp(1.6, -1.2, k), K.lerp(1.0, 1.5 * ds + 0.6, k) + 7.2 * up, K.lerp(9.0, 6.8, k) + 2.5 * up];
+        tgt = [K.lerp(0, dx, k), K.lerp(2.0, 1.2 * ds, k) + 1.0 * up, K.lerp(-1.2, -0.5, k)]; fov = 40; break;
+      }
       case 'orbit': { // round the stage on an arc
         const ang = sd * (0.24 - 0.42 * e), rad = 15.2 - 0.8 * e;
         pos = [Math.sin(ang) * rad, 4.1 - 0.3 * e, -1.5 + Math.cos(ang) * rad]; tgt = [0, 3.8, -1.5]; break;
