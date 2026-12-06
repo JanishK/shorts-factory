@@ -59,7 +59,7 @@ services:
   web:
     build: ./frontend
     depends_on: [api]
-    ports: ["127.0.0.1:8080:80"]
+    ports: ["127.0.0.1:8080:80", "127.0.0.1:8081:8081"]  # 8081 = public legal pages only
 
   # Free remote access (Cloudflare Tunnel). Off by default; enable with:
   #   docker compose --profile remote up -d
