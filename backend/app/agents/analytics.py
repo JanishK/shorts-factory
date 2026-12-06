@@ -44,7 +44,7 @@ class AnalyticsAgent(BaseAgent):
         db = ctx.db
         today = datetime.now(UTC).date()
         final_through = today - timedelta(days=LAG_DAYS + 1)
-        recs = db.scalars(select(PublishingRecord).where(PublishingRecord.status == "uploaded",
+        recs = db.scalars(select(PublishingRecord).where(PublishingRecord.status == "uploaded", PublishingRecord.platform == "youtube",
                                                          PublishingRecord.external_id.is_not(None))).all()
         captured, calls = [], 0
         for rec in recs:

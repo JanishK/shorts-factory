@@ -49,7 +49,7 @@ def tick(db: Session) -> list[int]:
             created.append(create_run(db, "production", trigger="schedule", video_idea_id=idea.id).id)
 
     # Analytics once a day, only when there is something to measure.
-    uploaded = db.scalar(select(func.count()).select_from(PublishingRecord).where(PublishingRecord.status == "uploaded"))
+    uploaded = db.scalar(select(func.count()).select_from(PublishingRecord).where(PublishingRecord.status == "uploaded", PublishingRecord.platform == "youtube"))
     last_a = db.scalar(select(func.max(PipelineRun.created_at)).where(PipelineRun.kind == "analytics"))
     active_a = db.scalar(select(func.count()).select_from(PipelineRun)
                          .where(PipelineRun.kind == "analytics", PipelineRun.status.in_(ACTIVE)))

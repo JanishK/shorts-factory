@@ -9,12 +9,14 @@ interface SettingsResp { values: Record<string, Val>; schema: Spec[] }
 interface ChannelRow { id: number; name: string; niche: string | null; enabled: boolean; daily_upload_cap: number | null; scheduled_videos: number; uploaded_videos: number }
 interface BatchResult { approved: { video_id: number; channel: string }[]; skipped: unknown[]; note: string }
 interface YouTubeState { channels: ChannelRow[]; uploads_left_today: number; configured: boolean; missing: string[]; connected: boolean; channel_name: string | null; connected_at: string | null; quota_used_today: number; quota_limit: number; redirect_uri: string }
+interface TikTokRow { id: number; name: string; enabled: boolean; posted: number; waiting: number; failed: number; last_error: string | null }
+interface TikTokState { configured: boolean; missing: string[]; connected: boolean; channels: TikTokRow[]; redirect_uri: string }
 interface Me { auth_enabled: boolean; logged_in: boolean; secret_key_set: boolean }
 interface Budget { spent_today_usd: number; spent_month_usd: number; daily_cap_usd: number; monthly_cap_usd: number }
 
 const GROUPS: { title: string; keys: string[] }[] = [
   { title: "Production", keys: ["daily_video_target", "video_duration_seconds", "animation_style", "voice_personality", "voice_speed", "music_source", "min_quality_score"] },
-  { title: "Publishing", keys: ["auto_review", "auto_publish", "schedule_uploads", "publishing_times", "publishing_timezone", "upload_visibility", "synthetic_disclosure"] },
+  { title: "Publishing", keys: ["auto_review", "auto_publish", "schedule_uploads", "publishing_times", "publishing_timezone", "upload_visibility", "synthetic_disclosure", "tiktok_post_mode", "tiktok_privacy"] },
   { title: "Marketing", keys: ["marketing_platforms", "marketing_square_cut"] },
   { title: "Learning", keys: ["experiment_min_samples", "auto_apply_learnings"] },
   { title: "Automation", keys: ["autopilot_enabled", "trend_discovery_interval_hours", "max_stage_attempts"] },
@@ -70,6 +72,7 @@ export default function Settings() {
 
       <div className="mt-6 grid gap-6 lg:grid-cols-2">
         <YouTubeCard />
+        <TikTokCard />
         <AccessCard />
       </div>
 
@@ -225,6 +228,57 @@ function YouTubeCard() {
             <div className="mt-1 h-1.5 rounded-full bg-ink-700"><div className="h-1.5 rounded-full bg-accent-blue" style={{ width: `${Math.min(100, (100 * d.quota_used_today) / d.quota_limit)}%` }} /></div>
           </div>
           <p className="text-xs text-zinc-500">An upload costs 1,600 of Google's 10,000 daily units, so about 6 uploads a day fit across all channels together. Each video goes to one channel only. Pick the account's channel on Google's sign-in screen when adding another.</p>
+        </div>
+      )}
+      {err && <p className="mt-2 text-sm text-red-300">{err}</p>}
+    </Card>
+  );
+}
+
+function TikTokCard() {
+  const tt = useApi<TikTokState>("/integrations/tiktok");
+  const [err, setErr] = useState<string | null>(null);
+  const params = new URLSearchParams(window.location.search);
+  const result = params.get("tiktok");
+  const connect = async () => {
+    setErr(null);
+    try {
+      const { url } = await api<{ url: string }>("/integrations/tiktok/connect");
+      window.location.href = url;
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e));
+    }
+  };
+  const remove = async (id: number) => {
+    await post(`/integrations/tiktok/disconnect?channel_id=${id}`);
+    tt.reload();
+  };
+  const d = tt.data;
+  return (
+    <Card title="TikTok" right={d ? <Badge>{d.connected ? "ready" : d.configured ? "not_connected" : "not_configured"}</Badge> : undefined}>
+      {result === "connected" && <p className="mb-3 text-sm text-emerald-300">TikTok connected.</p>}
+      {result === "error" && <p className="mb-3 text-sm text-red-300">Connecting failed: {params.get("reason")}</p>}
+      {d && !d.configured && (
+        <p className="text-sm text-zinc-400">Add {d.missing.map((m) => <code key={m} className="mr-1 text-zinc-300">{m}</code>)} to <code className="text-zinc-300">.env</code> and restart. The app's redirect URI must be <code className="text-zinc-300">{d.redirect_uri}</code>.</p>
+      )}
+      {d && d.configured && !d.connected && (
+        <div className="space-y-3 text-sm text-zinc-400">
+          <p>Each approved Short is also sent to TikTok at the same time as its YouTube slot. Until TikTok approves the app, direct posts stay private; "inbox" mode sends them to your TikTok drafts instead.</p>
+          <button className="btn-primary" onClick={connect}>Connect TikTok</button>
+        </div>
+      )}
+      {d && d.connected && (
+        <div className="space-y-3 text-sm">
+          <ul className="divide-y divide-ink-700">
+            {d.channels.map((c) => (
+              <li key={c.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 py-2">
+                <span className="min-w-[8rem] flex-1 text-zinc-200"><b>{c.name}</b><span className="ml-2 text-xs text-zinc-500">{c.posted} sent, {c.waiting} waiting{c.failed ? `, ${c.failed} failed` : ""}</span></span>
+                <button className="btn-danger" onClick={() => remove(c.id)}>Disconnect</button>
+                {c.last_error && <p className="w-full text-xs text-amber-300">Last problem: {c.last_error}</p>}
+              </li>
+            ))}
+          </ul>
+          <p className="text-xs text-zinc-500">Mode and visibility are under Publishing settings. Captions use the video's title and hashtags, and every post is marked as AI-generated.</p>
         </div>
       )}
       {err && <p className="mt-2 text-sm text-red-300">{err}</p>}

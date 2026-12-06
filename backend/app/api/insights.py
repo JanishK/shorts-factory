@@ -47,7 +47,7 @@ def dashboard(db: DB):
         "videos_generated": count(select(func.count()).select_from(Video).where(
             Video.status.not_in(("draft", "rendering", "failed")))),
         "videos_published": count(select(func.count()).select_from(PublishingRecord).where(
-            PublishingRecord.status == "uploaded")),
+            PublishingRecord.status == "uploaded", PublishingRecord.platform == "youtube")),
         "awaiting_approval": count(select(func.count()).select_from(Video).where(Video.status == "awaiting_approval")),
         "ideas_proposed": count(select(func.count()).select_from(VideoIdea).where(VideoIdea.status == "proposed")),
         "analytics_connected": _integration_ready("youtube_analytics"),

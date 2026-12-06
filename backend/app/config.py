@@ -60,6 +60,11 @@ class Settings(BaseSettings):
     google_oauth_client_secret: str = ""
     google_oauth_redirect_uri: str = "http://localhost:8000/api/integrations/youtube/callback"
 
+    # TikTok (official Content Posting API; client key/secret from developers.tiktok.com)
+    tiktok_client_key: str = ""
+    tiktok_client_secret: str = ""
+    tiktok_redirect_uri: str = "http://localhost:8000/api/integrations/tiktok/callback"
+
     # Reddit
     reddit_client_id: str = ""
     reddit_client_secret: str = ""

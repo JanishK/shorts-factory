@@ -84,6 +84,7 @@ class Publisher(BaseAgent):
         db = ctx.db
         video = current_video(ctx)
         done = db.scalar(select(PublishingRecord).where(PublishingRecord.video_id == video.id,
+                                                        PublishingRecord.platform == "youtube",
                                                         PublishingRecord.status == "uploaded"))
         if done:
             ctx.log("info", f"already uploaded as {done.external_id}; not uploading twice")
@@ -110,6 +111,11 @@ class Publisher(BaseAgent):
         video.scheduled_for = publish_at
         from app.agents.marketing import schedule_promotions
         schedule_promotions(db, video, publish_at or datetime.now(UTC), url)
+        try:  # TikTok follows YouTube's slot; it can never fail the YouTube upload
+            from app import tiktok
+            tiktok.queue(db, video, publish_at)
+        except Exception as e:  # noqa: BLE001
+            ctx.log("warning", f"could not queue the TikTok post: {e}")
         video.status = "scheduled" if publish_at else ("published" if privacy == "public" else "uploaded")
         when = f"scheduled for {publish_at:%Y-%m-%d %H:%M} UTC" if publish_at else privacy
         ctx.log("info", f"uploaded {vid} to {ch.name} ({when}); quota used today {youtube.quota_used_today(db)}/{youtube.DAILY_QUOTA}")
