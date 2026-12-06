@@ -151,3 +151,11 @@ def test_claude_provider_is_paid(client, monkeypatch):
     monkeypatch.setattr(get_settings(), "llm_provider", "claude")
     agents = {a["key"]: a for a in client.get("/api/agents").json()}
     assert agents["scriptwriter"]["requires"] == ["claude"] and agents["scriptwriter"]["uses_paid_api"]
+
+
+def test_agent_activity_buckets(client):
+    r = client.get("/api/agents/scriptwriter/activity")
+    assert r.status_code == 200
+    d = r.json()
+    assert set(d) == {"agent", "done", "working", "queued", "review"}
+    assert client.get("/api/agents/nope/activity").status_code == 404

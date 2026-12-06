@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
+import { useSearchParams } from "react-router-dom";
 import { ChevronDown } from "lucide-react";
 import { Link } from "react-router-dom";
 import { patch, post, put, useApi, type RenderProgress, type Run, type Video } from "../api";
@@ -36,7 +37,8 @@ type TabId = "script" | "storyboard" | "research" | "quality" | "metadata" | "pu
 
 export default function Studio() {
   const videos = useApi<Video[]>("/videos", 15000);
-  const [selected, setSelected] = useState<number | null>(null);
+  const [params] = useSearchParams();
+  const [selected, setSelected] = useState<number | null>(Number(params.get("video")) || null);
   const [listOpen, setListOpen] = useState(false);
   useEffect(() => {
     if (selected === null && videos.data?.length) setSelected(videos.data[0].id);
