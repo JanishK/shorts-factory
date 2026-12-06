@@ -78,7 +78,11 @@ def _token_request(data: dict) -> dict:
     if r.status_code >= 500:
         raise TransientError(f"Google token endpoint returned {r.status_code}")
     if r.status_code != 200:
-        raise PermanentError(f"Google refused the token request: {r.json().get('error', r.status_code)}")
+        err = r.json().get("error", r.status_code)
+        if err == "invalid_grant":
+            raise PermanentError("YouTube access expired or was revoked (invalid_grant). Reconnect YouTube in Settings. "
+                                 "If this repeats every ~7 days, move the Google OAuth consent screen from Testing to Production.")
+        raise PermanentError(f"Google refused the token request: {err}")
     tok = r.json()
     tok["expires_at"] = int(time.time()) + int(tok.get("expires_in", 3600)) - 60
     return tok
