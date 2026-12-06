@@ -78,3 +78,11 @@ To change a voice or speaker, edit `PERSONALITIES` in `backend/app/media/tts.py`
 
 ### Your own music (optional)
 Put licensed tracks in `MEDIA_ROOT/library/music/` with a `licenses.json` next to them, e.g. `{"calm.mp3": {"license": "CC BY 4.0", "attribution": "Artist name", "source_url": "https://..."}}`, then set *Background music* to *library* in Settings. Tracks without a licence entry are never used. The default, *generated*, composes an original bed for each video.
+
+## TikTok (Content Posting API, free)
+
+1. Create an app at developers.tiktok.com, add the **Login Kit** and **Content Posting API** products, and request the `video.publish` and `video.upload` scopes.
+2. Register an HTTPS redirect URI that ends in `/api/integrations/tiktok/callback` and set `TIKTOK_CLIENT_KEY`, `TIKTOK_CLIENT_SECRET` and `TIKTOK_REDIRECT_URI` in `.env`.
+3. In Settings, press Connect TikTok. Each approved Short is queued for TikTok at the same time as its YouTube slot.
+4. Until TikTok audits the app, direct posts are forced private (the code falls back to SELF_ONLY on its own). Set `tiktok_post_mode` to `inbox` to send videos to your TikTok drafts instead; you tap Post in the app. TikTok allows at most 5 pending drafts per 24 hours.
+5. Every post is marked as AI-generated.

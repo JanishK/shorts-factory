@@ -232,7 +232,7 @@ def calendar(db: DB, days: int = 14):
     vids = db.scalars(select(Video).where(or_(Video.scheduled_for.between(start, end),
                                               Video.created_at.between(start, end)))).all()
     pubs = {p.video_id: p for p in db.scalars(select(PublishingRecord).where(
-        PublishingRecord.video_id.in_([v.id for v in vids])))} if vids else {}
+        PublishingRecord.video_id.in_([v.id for v in vids]), PublishingRecord.platform == "youtube"))} if vids else {}
     upcoming = db.scalars(select(PipelineRun).where(PipelineRun.status.in_(
         ("queued", "running", "blocked", "awaiting_approval"))).order_by(PipelineRun.id.desc()).limit(50)).all()
     return {

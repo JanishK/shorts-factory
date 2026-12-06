@@ -60,6 +60,11 @@ INTEGRATIONS: tuple[Integration, ...] = (
                 env_vars=("GOOGLE_OAUTH_CLIENT_ID", "GOOGLE_OAUTH_CLIENT_SECRET", "SECRET_KEY"), used_by=("analytics",),
                 implemented=True, notes="Uses the same YouTube connection. Separate quota from the Data API; data lags 2-3 days.",
                 docs_url="https://developers.google.com/youtube/analytics"),
+    Integration("tiktok_oauth", "TikTok Content Posting API", "Post each approved Short to TikTok (direct post or to your drafts)", "free", 4,
+                env_vars=("TIKTOK_CLIENT_KEY", "TIKTOK_CLIENT_SECRET", "SECRET_KEY"), used_by=("publishing",),
+                implemented=True, optional=True,
+                notes="Free. Until TikTok audits the app, direct posts are private only; sending to drafts has no such limit.",
+                docs_url="https://developers.tiktok.com/doc/content-posting-api-get-started"),
     Integration("reddit", "Reddit API", "Trending discussions and community discovery", "free_tier", 2,
                 env_vars=("REDDIT_CLIENT_ID", "REDDIT_CLIENT_SECRET", "REDDIT_USER_AGENT"), used_by=("trend_discovery", "marketing"),
                 implemented=True, optional=True,
@@ -121,6 +126,12 @@ def status(integ: Integration, settings: Settings) -> dict:
         from app.youtube import connected_channel
         with SessionLocal() as db:
             if connected_channel(db) is None:
+                missing_dep = "not_connected"
+    elif integ.key == "tiktok_oauth" and integ.implemented and not missing_env:
+        from app.db import SessionLocal
+        from app.tiktok import connected_channel as tt_channel
+        with SessionLocal() as db:
+            if tt_channel(db) is None:
                 missing_dep = "not_connected"
     elif integ.key == "renderer":
         try:

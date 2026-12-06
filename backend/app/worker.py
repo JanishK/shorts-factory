@@ -82,6 +82,11 @@ def main() -> None:
                     applied = engine.auto_review_waiting(db)
                     if applied and (applied["approved"] or applied["rejected"]):
                         log.info("auto review decided waiting videos: %s", applied)
+                    try:
+                        from app import settings_service, tiktok
+                        tiktok.post_due(db, settings_service.get_all(db))
+                    except Exception:
+                        log.exception("tiktok posting error")
                     created = scheduler.tick(db)
                     if created:
                         log.info("autopilot created runs %s", created)

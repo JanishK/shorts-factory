@@ -12,7 +12,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app import audit, security, youtube
+from app import audit, security, tiktok, youtube
 from app.api.deps import ACTOR, DB
 from app.config import get_settings
 from app.models import Channel, PublishingRecord, Video
@@ -20,7 +20,7 @@ from app.orchestrator.base import AgentError
 
 router = APIRouter(tags=["auth"])
 PUBLIC_PATHS = {"/api/health", "/api/auth/login", "/api/auth/me", "/api/auth/logout",
-                "/api/integrations/youtube/callback"}
+                "/api/integrations/youtube/callback", "/api/integrations/tiktok/callback"}
 
 
 def require_user(request: Request) -> None:
@@ -171,3 +171,61 @@ def patch_channel(channel_id: int, body: ChannelPatch, db: DB):
     audit.record(db, ACTOR, "channel.updated", "channel", ch.id, **body.model_dump(exclude_none=True))
     db.commit()
     return _channel_row(db, ch)
+
+
+# ------------------------------ TikTok ------------------------------------- #
+def _tiktok_state(db: Session) -> dict:
+    cfg = get_settings()
+    chans = tiktok.connected_channels(db)
+    missing = [n for n, v in (("TIKTOK_CLIENT_KEY", cfg.tiktok_client_key), ("TIKTOK_CLIENT_SECRET", cfg.tiktok_client_secret),
+                              ("SECRET_KEY", cfg.secret_key)) if not v]
+    rows = []
+    for c in chans:
+        recs = db.scalars(select(PublishingRecord).where(PublishingRecord.channel_id == c.id,
+                                                         PublishingRecord.platform == "tiktok")).all()
+        rows.append({"id": c.id, "name": c.name, "enabled": c.enabled,
+                     "connected_at": c.oauth_connected_at.isoformat() if c.oauth_connected_at else None,
+                     "posted": sum(r.status == "uploaded" for r in recs), "waiting": sum(r.status == "pending" for r in recs),
+                     "failed": sum(r.status == "failed" for r in recs),
+                     "last_error": next((r.error for r in sorted(recs, key=lambda r: r.id, reverse=True) if r.error), None)})
+    return {"configured": not missing, "missing": missing, "connected": bool(chans), "channels": rows,
+            "redirect_uri": cfg.tiktok_redirect_uri}
+
+
+@router.get("/integrations/tiktok")
+def tiktok_status(db: DB):
+    return _tiktok_state(db)
+
+
+@router.get("/integrations/tiktok/connect")
+def tiktok_connect(db: DB):
+    st = _tiktok_state(db)
+    if not st["configured"]:
+        raise HTTPException(409, "Set " + ", ".join(st["missing"]) + " in .env first")
+    state = security.sign({"purpose": "tiktok", "nonce": secrets.token_urlsafe(8), "exp": int(time.time()) + 600})
+    return {"url": tiktok.auth_url(state)}
+
+
+@router.get("/integrations/tiktok/callback")
+def tiktok_callback(db: DB, code: str | None = None, state: str | None = None, error: str | None = None):
+    base = get_settings().dashboard_url.rstrip("/") + "/settings"
+    data = security.verify(state)
+    if error or not code or not data or data.get("purpose") != "tiktok":
+        return RedirectResponse(f"{base}?tiktok=error&reason={error or 'invalid_state'}", status_code=303)
+    try:
+        ch = tiktok.connect(db, code)
+    except (AgentError, RuntimeError) as e:
+        db.rollback()
+        return RedirectResponse(f"{base}?tiktok=error&reason={str(e)[:120]}", status_code=303)
+    audit.record(db, ACTOR, "tiktok.connected", "channel", ch.id, channel=ch.name)
+    db.commit()
+    return RedirectResponse(f"{base}?tiktok=connected", status_code=303)
+
+
+@router.post("/integrations/tiktok/disconnect")
+def tiktok_disconnect(db: DB, channel_id: int | None = None):
+    ch = tiktok.connected_channel(db, channel_id)
+    tiktok.disconnect(db, channel_id)
+    audit.record(db, ACTOR, "tiktok.disconnected", "channel", ch.id if ch else None)
+    db.commit()
+    return _tiktok_state(db)
