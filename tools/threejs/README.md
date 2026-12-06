@@ -27,7 +27,10 @@ change it). Then Dashboard > Settings > **Renderer** > `3d`. Render the queue no
   fall or rise around it, a glowing neon line-art copy of the beat's subject draws itself on behind the prop (`"neon": false` in the job turns it off),
   fall or rise around it, the lamps take the beat's mood, and a number said in a beat counts up on the easel card. Frames are averaged from several sub-renders (`--samples`, default 4: about 0.5 s/frame on the Mac mini, ~15 min for a 60 s Short; 6 is a little smoother and slower) for motion blur,
   depth of field and soft shadows. Source: `stage/stage.js` (the rendering kit) and `stage/spotlight.js` (the look).
-  **Camera:** a shot per beat, cut on the beat, always moving inside the shot (`stage/camera.js`): wide push-in, orbit
+  **Camera:** a shot per beat, cut on the beat, always moving inside the shot (`stage/camera.js`, used by both the Three.js and
+  Remotion renderers). Planned moves: **pull-back** reveal (opens the video, every new scene and the ending), **dolly zoom**
+  (vertigo: Dot stays the same size while the set stretches, on surprise / danger / mystery beats), **crane up and land**
+  (rises over the stage, lands low by Dot; scene openers and longer beats), plus wide push-in, orbit
   round the stage, straight-on card shot while a number counts, medium and close-up on Dot, a fast push with a tilted
   horizon for shocks and danger, low angle from the floor, high angle from the flies, a tilt up from Dot to the prop,
   a tall two-shot trucking sideways, and tracking when Dot walks or runs. A new scene always opens wide so the new set
