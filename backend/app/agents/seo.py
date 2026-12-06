@@ -17,6 +17,7 @@ from app.llm import get_client
 from app.models import ResearchRecord, ResearchSource, VideoIdea
 from app.orchestrator.base import BaseAgent, BudgetExceeded, StageContext, StageResult
 from app.sources.common import tokens
+from app.toolkit.packaging import lint_package
 
 CLICKBAIT = ("you won't believe", "shocking", "insane", "gone wrong", "must see", "must watch", "jaw-dropping",
              "mind-blowing", "mind blowing", "what happens next", "secret they", "doctors hate", "omg", "!!!", "???")
@@ -108,7 +109,9 @@ class SeoAgent(BaseAgent):
             titles = [script.hook[:TITLE_MAX]]
         # Order by what has earned more views on this channel (stable: no data = unchanged).
         prefs = ctx.settings.get("learned_preferences") or {}
-        titles.sort(key=lambda t: -title_bonus(t, prefs))
+        titles.sort(key=lambda t: (-title_bonus(t, prefs), len(lint_package(t))))
+        for note in lint_package(titles[0]):
+            ctx.log("info", f"title note: {note}")
 
         summary = data["summary"].strip()
         if numbers(summary) - said or any(c in summary.lower() for c in CLICKBAIT):
