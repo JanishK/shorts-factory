@@ -305,6 +305,25 @@ def rerender_video(video_id: int, db: DB):
     return run_json(r)
 
 
+class RemakeBody(BaseModel):
+    video_ids: list[int] = Field(min_length=1, max_length=10)
+
+
+@router.post("/videos/remake", status_code=201)
+def remake_videos(body: RemakeBody, db: DB):
+    """Queue new 3D remakes of existing videos (same script and narration); originals are untouched."""
+    from app import remake
+    out = []
+    for vid in body.video_ids:
+        try:
+            r = remake.remake_video(db, vid, ACTOR)
+            out.append({"video_id": vid, "run_id": r.id, "new_video_id": r.video_id})
+        except remake.RemakeError as e:
+            out.append({"video_id": vid, "error": str(e)})
+    db.commit()
+    return out
+
+
 def _media_file(path: str | None) -> Path:
     root = Path(get_settings().media_root).resolve()
     f = Path(path).resolve() if path else None

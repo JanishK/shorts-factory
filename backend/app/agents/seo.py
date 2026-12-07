@@ -14,7 +14,7 @@ from app.agents._common import current_video, video_script
 from app.agents.research import numbers
 from app.learned import title_bonus
 from app.llm import get_client
-from app.models import ResearchRecord, ResearchSource, VideoIdea
+from app.models import ResearchRecord, ResearchSource, Video, VideoIdea
 from app.orchestrator.base import BaseAgent, BudgetExceeded, StageContext, StageResult
 from app.sources.common import tokens
 from app.toolkit.packaging import lint_package
@@ -110,6 +110,13 @@ class SeoAgent(BaseAgent):
         # Order by what has earned more views on this channel (stable: no data = unchanged).
         prefs = ctx.settings.get("learned_preferences") or {}
         titles.sort(key=lambda t: (-title_bonus(t, prefs), len(lint_package(t))))
+        # A 3D remake must not go out under the exact title of the original upload.
+        orig = db.get(Video, (ctx.run.context or {}).get("remake_of") or 0) if (ctx.run.context or {}).get("remake_of") else None
+        if orig is not None and orig.chosen_title:
+            titles.sort(key=lambda t: t.strip().lower() == orig.chosen_title.strip().lower())
+            if titles[0].strip().lower() == orig.chosen_title.strip().lower():
+                suffix = " (3D)"
+                titles[0] = titles[0][:TITLE_MAX - len(suffix)].rstrip() + suffix
         for note in lint_package(titles[0]):
             ctx.log("info", f"title note: {note}")
 
