@@ -33,3 +33,6 @@ Collecting trends costs no model calls, so discovery can run often; research and
 
 ## Expected load (CPU only, 7B model)
 Roughly 4-8 model calls per Short: research and scoring for each topic (not every topic becomes a video), one or two for the script, one for the storyboard. At 5-15 tokens/s that is a few minutes of CPU per video, plus 15-25 s of rendering and a few seconds of narration.
+
+## Claude-written mode (2026-12-19)
+Set `LLM_PROVIDER=claude_cli` in `.env` to let every agent (research, strategist, scriptwriter, animation director, SEO, marketing) use Claude through the `claude` CLI signed in with your plan. No API key, no per-token bill, but it uses plan usage: roughly 6-8 short calls per Short. Set the daily target to 3 in Settings. Revert with `LLM_PROVIDER=ollama`. Story/hook rules from the Master Animation skill are already in the script prompt (PR 51).
