@@ -26,6 +26,7 @@ from app.models import ResearchRecord, Script, Video, VideoIdea
 from app.orchestrator.base import BaseAgent, PermanentError, StageContext, StageResult, TransientError
 from app.agents.research import numbers
 from app.toolkit.hookscore import score_hook
+from app.toolkit.storyplaybook import prompt_block
 
 WORDS_PER_SECOND = 2.5
 BANNED = ("did you know", "in today's video", "let's dive", "dive into", "buckle up", "mind-blowing", "mind blowing",
@@ -68,6 +69,9 @@ def check(c: dict, facts_text: str, duration_s: int) -> list[str]:
         problems.append(f"too long ({words} words, need {lo}-{hi})")
     if len(c["hook"].split()) > 12:
         problems.append("hook longer than 12 words")
+    hs = score_hook(c["hook"])
+    if hs["score"] < 45:
+        problems.append("weak hook: " + "; ".join(hs["notes"] or ["low score"]))
     low = text.lower()
     problems += [f"uses filler phrase '{b}'" for b in BANNED if b in low]
     unsupported = numbers(text) - numbers(facts_text)
@@ -112,7 +116,7 @@ class ScriptwriterAgent(BaseAgent):
             + (f"The only numbers or years you may write are: {', '.join(allowed)}. " if allowed else
                "Do not write any numbers or years. ")
             + "Any other number or year gets the script rejected.")
-        base_prompt += "\n" + learned.hook_advice(prefs)
+        base_prompt += prompt_block(idea.id) + "\n" + learned.hook_advice(prefs)
         if ctx.run.context.get("rework_reason"):
             base_prompt += f"\n\nPrevious attempt was rejected: {ctx.run.context['rework_reason']}"
 
