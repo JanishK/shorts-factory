@@ -190,6 +190,52 @@ class ClaudeClient(LLMClient):
         return text, resp.usage.input_tokens, resp.usage.output_tokens
 
 
+class ClaudeCliClient(LLMClient):
+    """Claude through the Claude Code CLI (`claude -p`), signed in with the owner's
+    Claude plan. No API key and no per-token bill; usage counts against the plan."""
+
+    provider = "claude_cli"
+
+    @property
+    def model(self) -> str:
+        return self.settings.claude_cli_model
+
+    def _call(self, system: str, prompt: str, schema: dict) -> tuple[str, int, int]:
+        import shutil
+        import subprocess
+
+        exe = shutil.which(self.settings.claude_cli_path)
+        if not exe:
+            raise PermanentError(f"Claude Code CLI '{self.settings.claude_cli_path}' not found. Install it and run `claude` once to sign in.")
+        full = (f"{prompt}\n\nReply with ONLY one JSON object (no markdown fences, no commentary) "
+                f"that matches this JSON schema:\n{json.dumps(schema)}")
+        cmd = [exe, "-p", "--output-format", "json", "--model", self.model,
+               "--append-system-prompt", system, "--disallowedTools", "Bash,Edit,Write,WebFetch,WebSearch"]
+        try:
+            r = subprocess.run(cmd, input=full, capture_output=True, text=True, timeout=self.settings.claude_cli_timeout_seconds)
+        except subprocess.TimeoutExpired as e:
+            raise TransientError("Claude Code CLI timed out") from e
+        if r.returncode != 0:
+            raise TransientError(f"Claude Code CLI failed ({r.returncode}): {(r.stderr or r.stdout)[:300]}")
+        try:
+            env = json.loads(r.stdout)
+        except json.JSONDecodeError as e:
+            raise TransientError(f"Claude Code CLI gave unreadable output: {r.stdout[:200]}") from e
+        if env.get("is_error"):
+            raise TransientError(f"Claude Code CLI error: {str(env.get('result'))[:300]}")
+        u = env.get("usage") or {}
+        return _extract_json(str(env.get("result", ""))), u.get("input_tokens", 0), u.get("output_tokens", 0)
+
+
+def _extract_json(text: str) -> str:
+    """Pull the JSON object out of a reply that may be wrapped in fences or prose."""
+    t = text.strip()
+    if t.startswith("```"):
+        t = t.split("\n", 1)[-1].rsplit("```", 1)[0].strip()
+    a, b = t.find("{"), t.rfind("}")
+    return t[a:b + 1] if a != -1 and b > a else t
+
+
 def _strict(schema: Any) -> Any:
     """Claude structured outputs need additionalProperties: false on every object."""
     if isinstance(schema, dict):
@@ -205,6 +251,8 @@ def _strict(schema: Any) -> Any:
 
 def get_client(settings: Settings | None = None) -> LLMClient:
     s = settings or get_settings()
+    if s.llm_provider == "claude_cli":
+        return ClaudeCliClient(s)
     return ClaudeClient(s) if s.llm_provider == "claude" else OllamaClient(s)
 
 
