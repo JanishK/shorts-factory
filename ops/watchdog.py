@@ -332,10 +332,17 @@ def keep_videos_coming():
     waiting = sum(v["status"] in ("awaiting_approval", "approved") for v in videos)
     if waiting >= TARGET:
         return
+    code, yt = http("GET", f"{API}/integrations/youtube")
+    if code == 200 and yt and yt.get("connected") and yt.get("uploads_left_today", 1) <= 0:
+        return  # no YouTube quota left today: a new Short would finish and then sit blocked at publishing
     if auto:  # nobody reviews by hand, so the daily target is the brake (YouTube only takes ~6 uploads a day)
         today = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%d")
         made = sum(r["kind"] == "production" and str(r.get("created_at", ""))[:10] == today
-                   and r.get("status") in ("succeeded", "queued", "running", "awaiting_approval")  # failed/blocked don't count
+                   and (r.get("status") in ("succeeded", "queued", "running", "awaiting_approval")
+                        # blocked at publishing by a budget: the video is finished and only waits for an upload retry
+                        or (r.get("status") == "blocked" and any(
+                            st.get("stage") == "publishing" and st.get("status") == "budget_exceeded"
+                            for st in r.get("stages") or [])))
                    for r in items(http("GET", f"{API}/pipeline-runs")[1]))
         if made >= int(vals.get("daily_video_target") or 0):
             return
