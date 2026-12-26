@@ -381,6 +381,15 @@ def retry_budget_blocks():
         return
     if dt.datetime.now(dt.timezone.utc) - max(t for _, _, t in blocked) < dt.timedelta(seconds=BUDGET_RETRY_AFTER_S):
         return  # the latest refusal is recent
+    # A dead YouTube login (invalid_grant) fails every retry and turns blocked runs into failed ones: wait for a reconnect.
+    cutoff = dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=6)
+    for r in items(http("GET", f"{API}/pipeline-runs?kind=production&status=failed")[1])[:30]:
+        for st in r.get("stages") or []:
+            if "invalid_grant" in str(st.get("error") or "") and st.get("finished_at"):
+                when = dt.datetime.fromisoformat(str(st["finished_at"]))
+                if (when if when.tzinfo else when.replace(tzinfo=dt.timezone.utc)) > cutoff:
+                    log("YouTube login expired (invalid_grant); not retrying blocked runs until it is reconnected")
+                    return
     run_id, exec_id, _ = min(blocked)
     code, _ = http("POST", f"{API}/executions/{exec_id}/retry")
     log(f"run {run_id} was stopped by a budget; trying it again" if code < 300
